@@ -1,0 +1,17 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- laptop -->
+    <path android:fillColor="@color/ic_fg" android:fillType="evenOdd"
+        android:pathData="M30,40h30a4,4 0,0 1,4 4v18h-38v-18a4,4 0,0 1,4 -4zM30,44v14h30v-14z"/>
+    <path android:fillColor="@color/ic_fg" android:fillType="evenOdd"
+        android:pathData="M22,64h46a2,2 0,0 1,2 2v1a3,3 0,0 1,-3 3h-44a3,3 0,0 1,-3 -3v-1a2,2 0,0 1,2 -2z"/>
+    <!-- phone -->
+    <path android:fillColor="@color/ic_fg" android:fillType="evenOdd"
+        android:pathData="M70,46h12a4,4 0,0 1,4 4v22a4,4 0,0 1,-4 4h-12a4,4 0,0 1,-4 -4v-22a4,4 0,0 1,4 -4zM70,50v20h12v-20z"/>
+    <!-- link dots -->
+    <path android:fillColor="@color/ic_fg" android:fillType="evenOdd"
+        android:pathData="M45,51m-3,0a3,3 0,1 1,6 0a3,3 0,1 1,-6 0"/>
+    <path android:fillColor="@color/ic_fg" android:fillType="evenOdd"
+        android:pathData="M76,60m-2.5,0a2.5,2.5 0,1 1,5 0a2.5,2.5 0,1 1,-5 0"/>
+</vector>

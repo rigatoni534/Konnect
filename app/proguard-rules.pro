@@ -1,0 +1,4 @@
+-keepattributes *Annotation*, InnerClasses
+-keepclassmembers class com.konnect.app.** { *** Companion; }
+-keepclasseswithmembers class com.konnect.app.** { kotlinx.serialization.KSerializer serializer(...); }
+-keep,includedescriptorclasses class com.konnect.app.**$$serializer { *; }

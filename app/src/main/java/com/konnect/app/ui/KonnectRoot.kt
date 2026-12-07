@@ -1,0 +1,138 @@
+package com.konnect.app.ui
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Devices
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.rounded.Devices
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ShortNavigationBar
+import androidx.compose.material3.ShortNavigationBarItem
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.WideNavigationRail
+import androidx.compose.material3.WideNavigationRailItem
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.konnect.app.KonnectApp
+import com.konnect.app.core.LinkState
+import com.konnect.app.ui.screens.HomeScreen
+import com.konnect.app.ui.screens.NotificationsScreen
+import com.konnect.app.ui.screens.PairingDialog
+import com.konnect.app.ui.screens.SettingsScreen
+
+private enum class Tab(val label: String, val icon: ImageVector, val selectedIcon: ImageVector) {
+    Devices("Devices", Icons.Outlined.Devices, Icons.Rounded.Devices),
+    Alerts("Notifications", Icons.Outlined.Notifications, Icons.Rounded.Notifications),
+    Settings("Settings", Icons.Outlined.Settings, Icons.Rounded.Settings),
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun KonnectRoot() {
+    val app = KonnectApp.instance
+    val state by app.connection.state.collectAsStateWithLifecycle()
+    val notifications by app.connection.remoteNotifications.collectAsStateWithLifecycle()
+    var tab by rememberSaveable { mutableStateOf(Tab.Devices) }
+    val snackbar = remember { SnackbarHostState() }
+
+    LaunchedEffect(Unit) {
+        app.connection.messages.collect { snackbar.showSnackbar(it) }
+    }
+
+    // Chromebook windows and tablets get a navigation rail, phones a bottom bar.
+    val wide = LocalConfiguration.current.screenWidthDp >= 600
+
+    val motion = MaterialTheme.motionScheme
+    val enterFade = motion.defaultEffectsSpec<Float>()
+    val enterScale = motion.defaultSpatialSpec<Float>()
+    val exitFade = motion.fastEffectsSpec<Float>()
+    val content: @Composable (Modifier) -> Unit = { modifier ->
+        AnimatedContent(
+            targetState = tab,
+            transitionSpec = {
+                (fadeIn(enterFade) + scaleIn(enterScale, initialScale = 0.96f)) togetherWith fadeOut(exitFade)
+            },
+            modifier = modifier,
+            label = "tab",
+        ) { t ->
+            when (t) {
+                Tab.Devices -> HomeScreen(onOpenSettings = { tab = Tab.Settings })
+                Tab.Alerts -> NotificationsScreen()
+                Tab.Settings -> SettingsScreen()
+            }
+        }
+    }
+
+    Scaffold(
+        snackbarHost = { SnackbarHost(snackbar) },
+        bottomBar = {
+            if (!wide) {
+                ShortNavigationBar {
+                    Tab.entries.forEach { t ->
+                        ShortNavigationBarItem(
+                            selected = tab == t,
+                            onClick = { tab = t },
+                            icon = { TabIcon(t, tab == t, if (t == Tab.Alerts) notifications.size else 0) },
+                            label = { Text(t.label) },
+                        )
+                    }
+                }
+            }
+        },
+    ) { padding ->
+        if (wide) {
+            Row(Modifier.fillMaxSize().padding(padding)) {
+                WideNavigationRail {
+                    Tab.entries.forEach { t ->
+                        WideNavigationRailItem(
+                            selected = tab == t,
+                            onClick = { tab = t },
+                            icon = { TabIcon(t, tab == t, if (t == Tab.Alerts) notifications.size else 0) },
+                            label = { Text(t.label) },
+                            railExpanded = false,
+                        )
+                    }
+                }
+                content(Modifier.weight(1f).fillMaxSize())
+            }
+        } else {
+            Box(Modifier.fillMaxSize().padding(padding)) { content(Modifier.fillMaxSize()) }
+        }
+    }
+
+    (state as? LinkState.Pairing)?.let { PairingDialog(it) }
+}
+
+@Composable
+private fun TabIcon(tab: Tab, selected: Boolean, badge: Int) {
+    BadgedBox(badge = { if (badge > 0) Badge { Text(if (badge > 99) "99+" else "$badge") } }) {
+        Icon(if (selected) tab.selectedIcon else tab.icon, contentDescription = tab.label)
+    }
+}

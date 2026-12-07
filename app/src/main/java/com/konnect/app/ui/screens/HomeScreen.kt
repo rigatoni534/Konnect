@@ -1,0 +1,528 @@
+package com.konnect.app.ui.screens
+
+import android.content.ClipboardManager
+import android.media.AudioManager
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.Bluetooth
+import androidx.compose.material.icons.rounded.BluetoothDisabled
+import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.DoNotDisturbOn
+import androidx.compose.material.icons.rounded.FlashlightOff
+import androidx.compose.material.icons.rounded.FlashlightOn
+import androidx.compose.material.icons.rounded.LinkOff
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Thermostat
+import androidx.compose.material.icons.rounded.Vibration
+import androidx.compose.material.icons.rounded.VolumeOff
+import androidx.compose.material.icons.rounded.Wifi
+import androidx.compose.material.icons.rounded.WifiOff
+import androidx.compose.material.icons.rounded.CallReceived
+import androidx.compose.material.icons.rounded.CallMade
+import androidx.compose.material.icons.rounded.SettingsEthernet
+import androidx.compose.material.icons.rounded.Send
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.ButtonGroup
+import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.konnect.app.KonnectApp
+import com.konnect.app.core.Action
+import com.konnect.app.core.DeviceKind
+import com.konnect.app.core.DeviceStatus
+import com.konnect.app.core.LinkState
+import com.konnect.app.core.TransportKind
+import com.konnect.app.ui.components.BatteryRing
+import com.konnect.app.ui.components.ControlTile
+import com.konnect.app.ui.components.DeviceAvatar
+import com.konnect.app.ui.components.SectionHeader
+import com.konnect.app.ui.components.label
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.text.DateFormat
+import java.util.Date
+import kotlin.math.roundToInt
+
+@Composable
+fun HomeScreen(onOpenSettings: () -> Unit) {
+    val app = KonnectApp.instance
+    val state by app.connection.state.collectAsStateWithLifecycle()
+    val paired by app.prefs.paired.collectAsStateWithLifecycle()
+    var showPairing by rememberSaveable { mutableStateOf(false) }
+
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        Column(
+            Modifier
+                .widthIn(max = 760.dp)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Header(state)
+            when (val s = state) {
+                is LinkState.Connected -> ConnectedContent(s)
+                is LinkState.Connecting -> SearchingCard("Connecting to ${s.target}…", null)
+                else -> {
+                    if (paired.isEmpty() || showPairing) {
+                        PairSection()
+                    } else {
+                        SearchingCard(
+                            "Looking for ${paired.joinToString { it.name }}…",
+                            "Keep Konnect installed on both devices, on the same Wi-Fi or with Bluetooth on.",
+                        )
+                        OutlinedButton(onClick = { showPairing = true }, modifier = Modifier.fillMaxWidth()) {
+                            Text("Pair or connect manually")
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.size(24.dp))
+        }
+    }
+}
+
+@Composable
+private fun Header(state: LinkState) {
+    Column(Modifier.padding(top = 8.dp, start = 4.dp)) {
+        Text("Konnect", style = MaterialTheme.typography.displaySmall)
+        Text(
+            when (state) {
+                is LinkState.Connected -> "Linked with ${state.name}"
+                is LinkState.Pairing -> "Pairing…"
+                is LinkState.Connecting -> "Connecting…"
+                LinkState.Idle -> "Your Chromebook and phone, together"
+            },
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun SearchingCard(title: String, subtitle: String?) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+        shape = MaterialTheme.shapes.extraLarge,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            Modifier.padding(20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            androidx.compose.material3.LoadingIndicator(Modifier.size(56.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                if (subtitle != null) {
+                    Text(subtitle, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Connected
+// ---------------------------------------------------------------------------------------------
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ConnectedContent(link: LinkState.Connected) {
+    val app = KonnectApp.instance
+    val remote by app.connection.remoteStatus.collectAsStateWithLifecycle()
+    val local by app.monitor.status.collectAsStateWithLifecycle()
+    val selfName by app.prefs.deviceName.collectAsStateWithLifecycle()
+    var targetRemote by rememberSaveable { mutableStateOf(true) }
+    val scope = rememberCoroutineScope()
+
+    DeviceHeroCard(link, remote)
+
+    // Which device the controls below act on (connected button group).
+    SectionHeader("Quick controls")
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+    ) {
+        ToggleButton(
+            checked = targetRemote,
+            onCheckedChange = { targetRemote = true },
+            shapes = ButtonGroupDefaults.connectedLeadingButtonShapes(),
+            modifier = Modifier.weight(1f),
+        ) {
+            Text(link.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        ToggleButton(
+            checked = !targetRemote,
+            onCheckedChange = { targetRemote = false },
+            shapes = ButtonGroupDefaults.connectedTrailingButtonShapes(),
+            modifier = Modifier.weight(1f),
+        ) {
+            Text("This ${app.prefs.kind.label().lowercase()}", maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+
+    val status = if (targetRemote) remote else local
+    val targetName = if (targetRemote) link.name else selfName
+    val run: (Action, Float?) -> Unit = { action, value ->
+        if (targetRemote) {
+            app.connection.sendCommand(action, value)
+        } else {
+            scope.launch {
+                val r = withContext(Dispatchers.Default) { app.controls.execute(action, value) }
+                app.connection.postMessage(r.message)
+            }
+        }
+    }
+
+    if (status == null) {
+        SearchingCard("Getting ${link.name}'s status…", null)
+    } else {
+        ControlsGrid(status, targetName, isRemote = targetRemote, linkTransport = link.transport, run = run)
+        MediaCard(status, run)
+    }
+    ClipboardCard(link.name)
+}
+
+@Composable
+private fun DeviceHeroCard(link: LinkState.Connected, status: DeviceStatus?) {
+    val app = KonnectApp.instance
+    Card(
+        shape = MaterialTheme.shapes.extraLarge,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            Modifier.padding(20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            DeviceAvatar(
+                link.kind,
+                size = 72.dp,
+                polygon = MaterialShapes.Cookie12Sided,
+                container = MaterialTheme.colorScheme.primary,
+                content = MaterialTheme.colorScheme.onPrimary,
+            )
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(link.name, style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(
+                    "${link.kind.label()} · via ${if (link.transport == TransportKind.WIFI) "Wi-Fi" else "Bluetooth"}",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                if (status != null) {
+                    Text(
+                        listOfNotNull(
+                            status.network.takeIf {
+                                it.isNotBlank() && !(it == "Wi-Fi" && link.transport == TransportKind.WIFI)
+                            },
+                            status.batteryTempC?.let { "${it.roundToInt()}°C" },
+                        ).joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                TextButton(onClick = { app.connection.disconnect() }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
+                    Icon(Icons.Rounded.LinkOff, null, Modifier.size(18.dp))
+                    Spacer(Modifier.size(6.dp))
+                    Text("Disconnect")
+                }
+            }
+            if (status != null && status.batteryPercent >= 0) {
+                BatteryRing(status.batteryPercent, status.charging, size = 92.dp)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ControlsGrid(
+    status: DeviceStatus,
+    targetName: String,
+    isRemote: Boolean,
+    linkTransport: TransportKind,
+    run: (Action, Float?) -> Unit,
+) {
+    val columns = if (LocalConfiguration.current.screenWidthDp >= 600) 3 else 2
+    var confirm by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
+    var ringing by remember { mutableStateOf(false) }
+    val caps = status.caps
+
+    val tiles = buildList<@Composable (Modifier) -> Unit> {
+        add { m ->
+            ControlTile(
+                icon = if (status.wifiOn) Icons.Rounded.Wifi else Icons.Rounded.WifiOff,
+                label = "Wi-Fi",
+                sublabel = if (status.wifiOn) "On" else "Off",
+                checked = status.wifiOn,
+                modifier = m,
+                onClick = {
+                    val turnOn = !status.wifiOn
+                    val action = { run(Action.WIFI_SET, if (turnOn) 1f else 0f) }
+                    if (isRemote && !turnOn && linkTransport == TransportKind.WIFI && caps.directWifi) {
+                        confirm = "Turning off Wi-Fi on $targetName will drop this connection. Konnect will try to " +
+                            "reconnect over Bluetooth if both devices have it on." to action
+                    } else action()
+                },
+            )
+        }
+        add { m ->
+            ControlTile(
+                icon = if (status.bluetoothOn) Icons.Rounded.Bluetooth else Icons.Rounded.BluetoothDisabled,
+                label = "Bluetooth",
+                sublabel = if (status.bluetoothOn) "On" else "Off",
+                checked = status.bluetoothOn,
+                modifier = m,
+                onClick = {
+                    val turnOn = !status.bluetoothOn
+                    val action = { run(Action.BLUETOOTH_SET, if (turnOn) 1f else 0f) }
+                    if (isRemote && !turnOn && linkTransport == TransportKind.BLUETOOTH && caps.directBluetooth) {
+                        confirm = "Turning off Bluetooth on $targetName will drop this connection." to action
+                    } else action()
+                },
+            )
+        }
+        add { m ->
+            ControlTile(
+                icon = Icons.Rounded.DoNotDisturbOn,
+                label = "Do Not Disturb",
+                sublabel = if (!caps.dnd) "Needs access" else if (status.dndOn) "On" else "Off",
+                checked = status.dndOn,
+                modifier = m,
+                onClick = { run(Action.DND_SET, if (status.dndOn) 0f else 1f) },
+            )
+        }
+        if (caps.torch) add { m ->
+            ControlTile(
+                icon = if (status.torchOn) Icons.Rounded.FlashlightOn else Icons.Rounded.FlashlightOff,
+                label = "Flashlight",
+                sublabel = if (status.torchOn) "On" else "Off",
+                checked = status.torchOn,
+                modifier = m,
+                onClick = { run(Action.TORCH_SET, if (status.torchOn) 0f else 1f) },
+            )
+        }
+        if (caps.ringer) add { m ->
+            val (icon, text) = when (status.ringerMode) {
+                AudioManager.RINGER_MODE_SILENT -> Icons.Rounded.VolumeOff to "Silent"
+                AudioManager.RINGER_MODE_VIBRATE -> Icons.Rounded.Vibration to "Vibrate"
+                else -> Icons.AutoMirrored.Rounded.VolumeUp to "Sound on"
+            }
+            ControlTile(
+                icon = icon,
+                label = "Ringer",
+                sublabel = text,
+                checked = status.ringerMode != AudioManager.RINGER_MODE_NORMAL,
+                modifier = m,
+                onClick = { run(Action.RINGER_CYCLE, null) },
+            )
+        }
+        add { m ->
+            ControlTile(
+                icon = Icons.Rounded.NotificationsActive,
+                label = if (isRemote) "Find device" else "Ring",
+                sublabel = if (ringing) "Ringing — tap to stop" else "Ring loudly for 30 s",
+                checked = ringing,
+                modifier = m,
+                onClick = {
+                    ringing = !ringing
+                    run(if (ringing) Action.FIND_DEVICE else Action.STOP_FIND_DEVICE, null)
+                },
+            )
+        }
+        if (!caps.directWifi) add { m ->
+            ControlTile(
+                icon = Icons.Rounded.SettingsEthernet,
+                label = "Internet panel",
+                sublabel = "Wi-Fi, mobile data…",
+                checked = false,
+                modifier = m,
+                onClick = { run(Action.OPEN_INTERNET_PANEL, null) },
+            )
+        }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        tiles.chunked(columns).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                row.forEach { tile -> tile(Modifier.weight(1f)) }
+                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+        if (!caps.directWifi) {
+            Text(
+                "Android doesn't let apps switch Wi-Fi or Bluetooth directly, so Konnect opens the " +
+                    "system toggle on $targetName. Install the \"direct\" build for one-tap switching.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+        }
+    }
+
+    confirm?.let { (text, action) ->
+        AlertDialog(
+            onDismissRequest = { confirm = null },
+            title = { Text("Are you sure?") },
+            text = { Text(text) },
+            confirmButton = {
+                TextButton(onClick = { action(); confirm = null }) { Text("Turn off") }
+            },
+            dismissButton = { TextButton(onClick = { confirm = null }) { Text("Cancel") } },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun MediaCard(status: DeviceStatus, run: (Action, Float?) -> Unit) {
+    var volume by remember(status.mediaVolume) { mutableFloatStateOf(status.mediaVolume) }
+    Card(
+        shape = MaterialTheme.shapes.extraLarge,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Media", style = MaterialTheme.typography.titleMedium)
+            // Expressive button group: the pressed button widens and its neighbours make room.
+            ButtonGroup(
+                overflowIndicator = { menuState -> ButtonGroupDefaults.OverflowIndicator(menuState) },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                clickableItem(
+                    onClick = { run(Action.MEDIA_PREVIOUS, null) },
+                    label = "Previous",
+                    icon = { Icon(Icons.Rounded.SkipPrevious, null) },
+                    weight = 1f,
+                )
+                clickableItem(
+                    onClick = { run(Action.MEDIA_PLAY_PAUSE, null) },
+                    label = "Play / pause",
+                    icon = { Icon(Icons.Rounded.Pause, null) },
+                    weight = 1.5f,
+                )
+                clickableItem(
+                    onClick = { run(Action.MEDIA_NEXT, null) },
+                    label = "Next",
+                    icon = { Icon(Icons.Rounded.SkipNext, null) },
+                    weight = 1f,
+                )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.AutoMirrored.Rounded.VolumeUp, contentDescription = "Media volume")
+                Slider(
+                    value = volume,
+                    onValueChange = { volume = it },
+                    onValueChangeFinished = { run(Action.MEDIA_VOLUME_SET, volume) },
+                    modifier = Modifier.weight(1f).padding(start = 12.dp),
+                )
+                Text("${(volume * 100).roundToInt()}%", modifier = Modifier.padding(start = 8.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ClipboardCard(peerName: String) {
+    val app = KonnectApp.instance
+    val context = LocalContext.current
+    val clip by app.connection.lastClip.collectAsStateWithLifecycle()
+    Card(
+        shape = MaterialTheme.shapes.extraLarge,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.ContentPaste, null)
+                Spacer(Modifier.size(8.dp))
+                Text("Shared clipboard", style = MaterialTheme.typography.titleMedium)
+            }
+            AnimatedVisibility(clip != null) {
+                clip?.let { c ->
+                    Column {
+                        AssistChip(
+                            onClick = {},
+                            label = {
+                                Text(
+                                    (if (c.incoming) "From $peerName" else "Sent") + " · " +
+                                        DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(c.time))
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(if (c.incoming) Icons.Rounded.CallReceived else Icons.Rounded.CallMade, null, Modifier.size(18.dp))
+                            },
+                        )
+                        Text(c.text, maxLines = 4, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
+            if (clip == null) {
+                Text(
+                    "Copy something on either device: it's sent automatically when you open Konnect, " +
+                        "or use the \"Send clipboard\" quick setting / notification button.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+            FilledTonalButton(
+                onClick = {
+                    val text = context.getSystemService(ClipboardManager::class.java).primaryClip
+                        ?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()
+                    if (text.isNullOrEmpty()) app.connection.postMessage("Your clipboard is empty")
+                    else if (!app.connection.sendClipboard(text)) app.connection.postMessage("Clipboard sync is off in Settings")
+                },
+            ) {
+                Icon(Icons.Rounded.Send, null, Modifier.size(18.dp))
+                Spacer(Modifier.size(8.dp))
+                Text("Send my clipboard to $peerName", maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}

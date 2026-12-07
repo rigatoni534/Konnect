@@ -1,0 +1,127 @@
+package com.konnect.app.service
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.BitmapFactory
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import com.konnect.app.R
+import com.konnect.app.clip.SendClipboardActivity
+import com.konnect.app.core.MirroredNotification
+import com.konnect.app.core.unb64
+import com.konnect.app.ui.MainActivity
+
+object Notifications {
+    const val CHANNEL_SERVICE = "service"
+    const val CHANNEL_MIRROR = "mirrored"
+    const val CHANNEL_ALERTS = "alerts"
+
+    const val ID_SERVICE = 1
+    const val ID_FIND = 2
+    const val ID_PANEL_PROMPT = 3
+    const val ID_PAIRING = 4
+    private const val MIRROR_GROUP = "konnect.mirrored"
+
+    fun createChannels(context: Context) {
+        val nm = context.getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannels(
+            listOf(
+                NotificationChannel(CHANNEL_SERVICE, "Connection status", NotificationManager.IMPORTANCE_LOW).apply {
+                    description = "Shows while Konnect is keeping your devices linked"
+                    setShowBadge(false)
+                },
+                NotificationChannel(CHANNEL_MIRROR, "Notifications from your other device", NotificationManager.IMPORTANCE_HIGH),
+                NotificationChannel(CHANNEL_ALERTS, "Pairing, find my device and prompts", NotificationManager.IMPORTANCE_HIGH),
+            )
+        )
+    }
+
+    fun canPost(context: Context) =
+        Build.VERSION.SDK_INT < 33 || context.applicationInfo.targetSdkVersion < 33 ||
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+    @SuppressLint("MissingPermission") // checked by canPost()
+    fun notify(context: Context, id: Int, n: Notification, tag: String? = null) {
+        if (!canPost(context)) return
+        runCatching { NotificationManagerCompat.from(context).notify(tag, id, n) }
+    }
+
+    fun cancel(context: Context, id: Int, tag: String? = null) =
+        NotificationManagerCompat.from(context).cancel(tag, id)
+
+    private fun openApp(context: Context) = PendingIntent.getActivity(
+        context, 0, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        PendingIntent.FLAG_IMMUTABLE,
+    )
+
+    fun serviceNotification(context: Context, title: String, text: String): Notification {
+        val sendClip = PendingIntent.getActivity(
+            context, 10,
+            Intent(context, SendClipboardActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE,
+        )
+        return NotificationCompat.Builder(context, CHANNEL_SERVICE)
+            .setSmallIcon(R.drawable.ic_stat_konnect)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setShowWhen(false)
+            .setContentIntent(openApp(context))
+            .addAction(0, "Send clipboard", sendClip)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .build()
+    }
+
+    fun pairingRequest(context: Context, deviceName: String, code: String) {
+        val n = NotificationCompat.Builder(context, CHANNEL_ALERTS)
+            .setSmallIcon(R.drawable.ic_stat_konnect)
+            .setContentTitle("Pair with $deviceName?")
+            .setContentText("Open Konnect and check that both screens show $code")
+            .setContentIntent(openApp(context))
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .build()
+        notify(context, ID_PAIRING, n)
+    }
+
+    /** Shows a notification that came from the other device. */
+    fun showMirrored(context: Context, from: String, m: MirroredNotification) {
+        val dismissRemote = PendingIntent.getBroadcast(
+            context, m.key.hashCode(),
+            Intent(context, ActionReceiver::class.java)
+                .setAction(ActionReceiver.ACTION_DISMISS_REMOTE)
+                .putExtra(ActionReceiver.EXTRA_KEY, m.key),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val icon = m.iconPng?.let { runCatching { it.unb64() }.getOrNull() }
+            ?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+        val n = NotificationCompat.Builder(context, CHANNEL_MIRROR)
+            .setSmallIcon(R.drawable.ic_stat_konnect)
+            .setLargeIcon(icon)
+            .setContentTitle(m.title.ifBlank { m.appName })
+            .setContentText(m.text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(m.text))
+            .setSubText("${m.appName} · $from")
+            .setWhen(m.time)
+            .setShowWhen(true)
+            .setGroup(MIRROR_GROUP)
+            .setOnlyAlertOnce(true)
+            .setAutoCancel(true)
+            .setContentIntent(openApp(context))
+            .setDeleteIntent(dismissRemote) // swiping it away here dismisses it on the other device too
+            .addAction(0, "Dismiss on $from", dismissRemote)
+            .build()
+        notify(context, m.key.hashCode(), n, tag = "mirror")
+    }
+
+    fun cancelMirrored(context: Context, key: String) = cancel(context, key.hashCode(), tag = "mirror")
+}

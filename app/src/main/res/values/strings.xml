@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Konnect</string>
+    <string name="share_target_label">Send to Konnect</string>
+    <string name="tile_clipboard">Send clipboard</string>
+</resources>
