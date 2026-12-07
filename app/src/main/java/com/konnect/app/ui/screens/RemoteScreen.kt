@@ -1,6 +1,22 @@
 package com.konnect.app.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.animation.animateContentSize
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.Adb
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -137,64 +153,91 @@ private fun RemoteHome(open: (RemoteView) -> Unit) {
     val state by app.connection.state.collectAsStateWithLifecycle()
     val remote by app.connection.remoteStatus.collectAsStateWithLifecycle()
     val peer = (state as? LinkState.Connected)?.name
-    ScreenScaffold("Remote", peer?.let { "Control $it" } ?: "Connect a device to use remote features") { padding ->
-    Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
-        Column(
-            Modifier.widthIn(max = 760.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
+    val connected = state as? LinkState.Connected
+    val peerAdb = remote?.adbConnected == true
+    val hasPhotos = connected != null && connected.revision >= 3 && remote?.caps?.telephony == true
 
-            val peerAdb = remote?.adbConnected == true
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                FeatureCard(
-                    Icons.Rounded.ScreenShare, "Screen", if (peerAdb) "View & control" else "Needs ADB on ${peer ?: "it"}",
-                    MaterialShapes.Cookie9Sided, enabled = peer != null, modifier = Modifier.weight(1f),
-                    tone = Tone.PRIMARY,
-                ) { open(RemoteView.SCREEN) }
+    val features: @Composable () -> Unit = {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            FeatureCard(
+                Icons.Rounded.ScreenShare, "Screen", if (peerAdb) "View & control ${peer ?: "it"} from here" else "Needs ADB on ${peer ?: "it"}",
+                MaterialShapes.Cookie9Sided, enabled = peer != null, modifier = Modifier.fillMaxWidth(),
+                tone = CardTone.PRIMARY, hero = true,
+            ) { open(RemoteView.SCREEN) }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.height(IntrinsicSize.Max)) {
                 FeatureCard(
                     Icons.Rounded.Videocam, "Camera", if (remote?.caps?.camera == false) "No camera" else "Live view & photos",
-                    MaterialShapes.Sunny, enabled = peer != null, modifier = Modifier.weight(1f),
-                    tone = Tone.TERTIARY,
+                    MaterialShapes.Sunny, enabled = peer != null, modifier = Modifier.weight(1f).fillMaxHeight(),
+                    tone = CardTone.TERTIARY,
                 ) { open(RemoteView.CAMERA) }
-            }
-            val connected = state as? LinkState.Connected
-            if (connected != null && connected.revision >= 3 && remote?.caps?.telephony == true) {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (hasPhotos) {
                     FeatureCard(
                         Icons.Rounded.PhotoLibrary, "Photos",
                         if (remote?.caps?.gallery == true) "Browse & download" else "Allow photos on $peer first",
-                        MaterialShapes.Clover4Leaf, enabled = true, modifier = Modifier.weight(1f),
-                        tone = Tone.SECONDARY,
+                        MaterialShapes.Clover4Leaf, enabled = true, modifier = Modifier.weight(1f).fillMaxHeight(),
+                        tone = CardTone.SECONDARY,
                     ) { open(RemoteView.PHOTOS) }
+                } else {
                     FeatureCard(
                         Icons.Rounded.Terminal, "Terminal", "ADB shell on either device",
-                        MaterialShapes.Pill, enabled = true, modifier = Modifier.weight(1f),
+                        MaterialShapes.Pill, enabled = true, modifier = Modifier.weight(1f).fillMaxHeight(),
+                        tone = CardTone.NEUTRAL,
                     ) { open(RemoteView.TERMINAL) }
                 }
-            } else {
+            }
+            if (hasPhotos) {
                 FeatureCard(
                     Icons.Rounded.Terminal, "Terminal", "Run ADB shell commands on either device",
                     MaterialShapes.Pill, enabled = true, modifier = Modifier.fillMaxWidth(),
+                    tone = CardTone.NEUTRAL, hero = true,
                 ) { open(RemoteView.TERMINAL) }
             }
-
+        }
+    }
+    val adb: @Composable () -> Unit = {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SectionHeader("ADB on this device")
             SelfAdbCard()
-
             // A Chromebook's ADB isn't reachable over the network, so only offer this towards phones.
-            if (peer != null && (state as? LinkState.Connected)?.kind != DeviceKind.CHROMEBOOK) {
+            if (peer != null && connected?.kind != DeviceKind.CHROMEBOOK) {
                 SectionHeader("Direct wireless ADB to $peer")
                 DirectAdbCard(peer)
             }
-            Spacer(Modifier.size(24.dp))
         }
     }
+
+    ScreenScaffold("Remote", peer?.let { "Control $it" } ?: "Connect a device to use remote features") { padding ->
+        BoxWithConstraints(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
+            val wide = maxWidth >= 720.dp
+            if (wide) {
+                Row(
+                    Modifier.widthIn(max = 1100.dp).fillMaxWidth().verticalScroll(rememberScrollState())
+                        .padding(horizontal = 24.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(24.dp),
+                ) {
+                    Column(Modifier.weight(1f)) { features(); Spacer(Modifier.size(24.dp)) }
+                    Column(Modifier.weight(1f)) { adb(); Spacer(Modifier.size(24.dp)) }
+                }
+            } else {
+                Column(
+                    Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    features()
+                    adb()
+                    Spacer(Modifier.size(24.dp))
+                }
+            }
+        }
     }
 }
 
-private enum class Tone { PRIMARY, SECONDARY, TERTIARY }
+private enum class CardTone { PRIMARY, SECONDARY, TERTIARY, NEUTRAL }
 
-/** A big expressive card: its corners tighten while pressed and its icon shape spins a little. */
+/**
+ * A big expressive card: its corners tighten while pressed, its badge spins and squishes a little.
+ * [hero] lays it out horizontally with a larger badge.
+ */
 @Composable
 private fun FeatureCard(
     icon: ImageVector,
@@ -203,35 +246,93 @@ private fun FeatureCard(
     shape: androidx.graphics.shapes.RoundedPolygon,
     enabled: Boolean,
     modifier: Modifier = Modifier,
-    tone: Tone = Tone.SECONDARY,
+    tone: CardTone = CardTone.SECONDARY,
+    hero: Boolean = false,
     onClick: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     val (container, content, badge, onBadge) = when (tone) {
-        Tone.PRIMARY -> listOf(scheme.primaryContainer, scheme.onPrimaryContainer, scheme.primary, scheme.onPrimary)
-        Tone.TERTIARY -> listOf(scheme.tertiaryContainer, scheme.onTertiaryContainer, scheme.tertiary, scheme.onTertiary)
-        Tone.SECONDARY -> listOf(scheme.secondaryContainer, scheme.onSecondaryContainer, scheme.secondary, scheme.onSecondary)
+        CardTone.PRIMARY -> listOf(scheme.primaryContainer, scheme.onPrimaryContainer, scheme.primary, scheme.onPrimary)
+        CardTone.TERTIARY -> listOf(scheme.tertiaryContainer, scheme.onTertiaryContainer, scheme.tertiary, scheme.onTertiary)
+        CardTone.SECONDARY -> listOf(scheme.secondaryContainer, scheme.onSecondaryContainer, scheme.secondary, scheme.onSecondary)
+        CardTone.NEUTRAL -> listOf(scheme.surfaceContainerHigh, scheme.onSurface, scheme.inverseSurface, scheme.inverseOnSurface)
     }
     val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val corner by animateDpAsState(if (pressed) 16.dp else 32.dp, MaterialTheme.motionScheme.fastSpatialSpec(), label = "corner")
-    val spin by animateFloatAsState(if (pressed) 30f else 0f, MaterialTheme.motionScheme.defaultSpatialSpec(), label = "spin")
+    val spin by animateFloatAsState(if (pressed) 45f else 0f, MaterialTheme.motionScheme.defaultSpatialSpec(), label = "spin")
+    val scale by animateFloatAsState(if (pressed) 1.12f else 1f, MaterialTheme.motionScheme.fastSpatialSpec(), label = "scale")
+    val badgeSize = if (hero) 68.dp else 56.dp
     Card(
         onClick = onClick,
         enabled = enabled,
         shape = RoundedCornerShape(corner),
-        colors = CardDefaults.cardColors(containerColor = container, contentColor = content),
+        colors = CardDefaults.cardColors(
+            containerColor = container, contentColor = content,
+            disabledContainerColor = scheme.surfaceContainerHigh, disabledContentColor = scheme.onSurface.copy(alpha = 0.5f),
+        ),
         interactionSource = interaction,
-        modifier = modifier,
+        modifier = modifier.semantics(mergeDescendants = true) { contentDescription = "$title. $subtitle" },
     ) {
-        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Surface(shape = shape.toShape(), color = badge, modifier = Modifier.size(52.dp).graphicsLayer { rotationZ = spin }) {
+        val badgeContent: @Composable () -> Unit = {
+            Surface(
+                shape = shape.toShape(), color = if (enabled) badge else scheme.onSurface.copy(alpha = 0.12f),
+                modifier = Modifier.size(badgeSize).graphicsLayer { rotationZ = spin; scaleX = scale; scaleY = scale },
+            ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(icon, null, tint = onBadge, modifier = Modifier.graphicsLayer { rotationZ = -spin })
+                    Icon(icon, null, tint = if (enabled) onBadge else content, modifier = Modifier.size(if (hero) 32.dp else 28.dp).graphicsLayer { rotationZ = -spin })
                 }
             }
-            Text(title, style = MaterialTheme.typography.titleLargeEmphasized)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        val texts: @Composable (Modifier) -> Unit = { m ->
+            Column(m, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, style = if (hero) MaterialTheme.typography.headlineSmallEmphasized else MaterialTheme.typography.titleLargeEmphasized)
+                Text(subtitle, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        if (hero) {
+            Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                badgeContent()
+                texts(Modifier.weight(1f))
+                Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, tint = content.copy(alpha = 0.7f))
+            }
+        } else {
+            Column(Modifier.padding(18.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                badgeContent()
+                texts(Modifier)
+            }
+        }
+    }
+}
+
+/** A small shaped dot + label showing a connection state. */
+@Composable
+private fun StatusPill(text: String, color: Color, onColor: Color, loading: Boolean = false) {
+    Surface(shape = CircleShape, color = color, contentColor = onColor) {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (loading) LoadingIndicator(Modifier.size(18.dp), color = onColor)
+            else Box(Modifier.size(10.dp).clip(MaterialShapes.Cookie6Sided.toShape()).background(onColor))
+            Text(text, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+private class ActionItem(val label: String, val enabled: Boolean = true, val onClick: () -> Unit, val content: @Composable () -> Unit)
+
+/** Connected expressive actions that collapse into an overflow menu when they don't fit. */
+@Composable
+private fun ActionGroup(vararg items: ActionItem) {
+    ButtonGroup(overflowIndicator = { s -> ButtonGroupDefaults.OverflowIndicator(s) }) {
+        items.forEach { item ->
+            customItem(
+                buttonGroupContent = { item.content() },
+                menuContent = { st ->
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { Text(item.label) }, enabled = item.enabled,
+                        onClick = { item.onClick(); st.dismiss() },
+                    )
+                },
+            )
         }
     }
 }
@@ -250,7 +351,7 @@ private fun SelfAdbCard() {
     Card(
         shape = MaterialTheme.shapes.extraLarge,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().animateContentSize(),
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (!adb.selfSupported) {
@@ -263,17 +364,24 @@ private fun SelfAdbCard() {
                 )
                 return@Column
             }
-            val (title, color) = when (val s = state) {
-                is AdbState.Connected -> "Connected to adbd (port ${s.port})" to MaterialTheme.colorScheme.primary
-                AdbState.Connecting -> "Connecting…" to MaterialTheme.colorScheme.tertiary
-                is AdbState.Failed -> s.message to MaterialTheme.colorScheme.error
-                AdbState.Disconnected -> (if (app.prefs.adbPaired) "Paired, not connected" else "Not set up") to MaterialTheme.colorScheme.onSurfaceVariant
+            val sc = MaterialTheme.colorScheme
+            val (title, colors) = when (val s = state) {
+                is AdbState.Connected -> "Connected · port ${s.port}" to (sc.primaryContainer to sc.onPrimaryContainer)
+                AdbState.Connecting -> "Connecting…" to (sc.tertiaryContainer to sc.onTertiaryContainer)
+                is AdbState.Failed -> s.message to (sc.errorContainer to sc.onErrorContainer)
+                AdbState.Disconnected -> (if (app.prefs.adbPaired) "Paired, not connected" else "Not set up") to (sc.surfaceContainerHighest to sc.onSurfaceVariant)
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.Circle, null, tint = color, modifier = Modifier.size(12.dp))
-                Spacer(Modifier.size(8.dp))
-                Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                if (state == AdbState.Connecting) LoadingIndicator(Modifier.size(32.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Surface(shape = MaterialShapes.Cookie9Sided.toShape(), color = colors.first, contentColor = colors.second, modifier = Modifier.size(48.dp)) {
+                    Box(contentAlignment = Alignment.Center) {
+                        if (state == AdbState.Connecting) LoadingIndicator(Modifier.size(36.dp), color = colors.second)
+                        else Icon(Icons.Rounded.Adb, null)
+                    }
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Wireless debugging", style = MaterialTheme.typography.titleMedium)
+                    StatusPill(title, colors.first, colors.second)
+                }
             }
             Text(
                 "With ADB, Konnect can switch Wi-Fi, Bluetooth, mobile data and airplane mode directly, lock the " +
@@ -282,17 +390,29 @@ private fun SelfAdbCard() {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             pairing?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary) }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+            val items = buildList {
                 if (state !is AdbState.Connected) {
-                    Button(onClick = { adb.startPairingFlow() }) { Text(if (app.prefs.adbPaired) "Pair again" else "Pair") }
-                    if (app.prefs.adbPaired) FilledTonalButton(onClick = { scope.launch { adb.connectSelf() } }) { Text("Connect") }
+                    val pairLabel = if (app.prefs.adbPaired) "Pair again" else "Pair"
+                    add(ActionItem(pairLabel, onClick = { adb.startPairingFlow() }) {
+                        Button(onClick = { adb.startPairingFlow() }, shapes = ButtonDefaults.shapes()) { Text(pairLabel) }
+                    })
+                    if (app.prefs.adbPaired) add(ActionItem("Connect", onClick = { scope.launch { adb.connectSelf() } }) {
+                        FilledTonalButton(onClick = { scope.launch { adb.connectSelf() } }, shapes = ButtonDefaults.shapes()) { Text("Connect") }
+                    })
                 } else {
-                    FilledTonalButton(onClick = { scope.launch { adb.self.disconnect() } }) { Text("Disconnect") }
-                    TextButton(onClick = { scope.launch { adb.forgetSelf() } }) { Text("Forget") }
+                    add(ActionItem("Disconnect", onClick = { scope.launch { adb.self.disconnect() } }) {
+                        FilledTonalButton(onClick = { scope.launch { adb.self.disconnect() } }, shapes = ButtonDefaults.shapes()) { Text("Disconnect") }
+                    })
+                    add(ActionItem("Forget", onClick = { scope.launch { adb.forgetSelf() } }) {
+                        OutlinedButton(onClick = { scope.launch { adb.forgetSelf() } }, shapes = ButtonDefaults.shapes()) { Text("Forget") }
+                    })
                 }
-                TextButton(onClick = { showManual = !showManual }) { Text("Enter code manually") }
+                add(ActionItem(if (showManual) "Hide code entry" else "Enter code", onClick = { showManual = !showManual }) {
+                    TextButton(onClick = { showManual = !showManual }, shapes = ButtonDefaults.shapes()) { Text(if (showManual) "Hide code entry" else "Enter code") }
+                })
             }
-            if (showManual) {
+            ActionGroup(*items.toTypedArray())
+            AnimatedVisibility(showManual) { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     "Wireless debugging → Pair device with pairing code shows \"IP address & Port\" and a code. " +
                         "Enter the port number (after the colon) and the code. Switching apps closes that dialog, so " +
@@ -313,7 +433,7 @@ private fun SelfAdbCard() {
                         onClick = { scope.launch { adb.pairSelf(port.toInt(), code) } },
                     ) { Text("Pair") }
                 }
-            }
+            } }
         }
     }
 }
@@ -336,7 +456,7 @@ private fun DirectAdbCard(peer: String) {
     Card(
         shape = MaterialTheme.shapes.extraLarge,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().animateContentSize(),
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
@@ -345,10 +465,11 @@ private fun DirectAdbCard(peer: String) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            val sc = MaterialTheme.colorScheme
             when (otherState) {
-                is AdbState.Connected -> Text("Connected to ${otherState.host}:${otherState.port}", color = MaterialTheme.colorScheme.primary)
-                is AdbState.Failed -> Text(otherState.message, color = MaterialTheme.colorScheme.error)
-                AdbState.Connecting -> Text("Connecting…")
+                is AdbState.Connected -> StatusPill("Connected to ${otherState.host}:${otherState.port}", sc.primaryContainer, sc.onPrimaryContainer)
+                is AdbState.Failed -> StatusPill(otherState.message, sc.errorContainer, sc.onErrorContainer)
+                AdbState.Connecting -> StatusPill("Connecting…", sc.tertiaryContainer, sc.onTertiaryContainer, loading = true)
                 else -> Unit
             }
             Text(
@@ -394,6 +515,7 @@ private fun DirectAdbCard(peer: String) {
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
+                    shapes = ButtonDefaults.shapes(),
                     enabled = host.isNotBlank() && otherState !is AdbState.Connecting,
                     onClick = {
                         scope.launch {
@@ -407,7 +529,7 @@ private fun DirectAdbCard(peer: String) {
                     Spacer(Modifier.size(8.dp))
                     Text(if (pairPort.isNotBlank()) "Pair & connect" else "Connect")
                 }
-                if (other != null) OutlinedButton(onClick = { app.adb.disconnectOther() }) { Text("Disconnect") }
+                if (other != null) OutlinedButton(onClick = { app.adb.disconnectOther() }, shapes = ButtonDefaults.shapes()) { Text("Disconnect") }
             }
         }
     }
@@ -437,13 +559,13 @@ private fun ScreenViewer(close: () -> Unit) {
 
     ViewerScaffold("$peer's screen", close) {
         Box(
-            Modifier.weight(1f).fillMaxWidth().clip(MaterialTheme.shapes.large).background(Color.Black),
+            Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Color.Black),
             contentAlignment = Alignment.Center,
         ) {
             val f = frame
             if (f == null) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    LoadingIndicator(Modifier.size(64.dp))
+                    LoadingIndicator(Modifier.size(64.dp), color = MaterialTheme.colorScheme.inversePrimary)
                     Text(if (active) "Waiting for $peer…" else "Not sharing", color = Color.White)
                 }
             } else {
@@ -538,13 +660,13 @@ private fun CameraViewer(close: () -> Unit) {
 
     ViewerScaffold("$peer's camera", close) {
         Box(
-            Modifier.weight(1f).fillMaxWidth().clip(MaterialTheme.shapes.extraLarge).background(Color.Black),
+            Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Color.Black),
             contentAlignment = Alignment.Center,
         ) {
             val f = frame
             if (f == null) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    LoadingIndicator(Modifier.size(64.dp))
+                    LoadingIndicator(Modifier.size(64.dp), color = MaterialTheme.colorScheme.inversePrimary)
                     Text(if (active) "Starting $peer's camera…" else "Camera stopped", color = Color.White)
                     if (!active) Button(onClick = { viewer.startCamera(front) }) { Text("Try again") }
                 }
@@ -633,56 +755,104 @@ private fun TerminalView(close: () -> Unit) {
                         options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
                         else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
                     },
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).semantics { role = Role.RadioButton },
                 ) { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
         }
+        // The console: always dark, like a real terminal, whatever the app theme.
+        val consoleBg = Color(0xFF14171C)
         Surface(
-            color = MaterialTheme.colorScheme.surfaceContainerHighest,
-            shape = MaterialTheme.shapes.large,
+            color = consoleBg,
+            contentColor = Color(0xFFE3E7EE),
+            shape = RoundedCornerShape(28.dp),
             modifier = Modifier.weight(1f).fillMaxWidth(),
         ) {
-            LazyColumn(state = list, modifier = Modifier.padding(12.dp)) {
-                if (lines.isEmpty()) item {
+            Column {
+                Row(
+                    Modifier.fillMaxWidth().background(Color(0xFF1D2128)).padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(Icons.Rounded.Terminal, null, Modifier.size(18.dp), tint = Color(0xFF9FB4FF))
                     Text(
-                        "Commands run through ADB with shell permissions. Try a quick command below.",
-                        style = MaterialTheme.typography.bodySmall,
+                        "adb shell · " + when (target) { 0 -> "this device"; 1 -> peer ?: "other"; else -> other?.label ?: "direct" },
+                        style = MaterialTheme.typography.labelLarge, color = Color(0xFFB8C0CC), modifier = Modifier.weight(1f),
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
+                    if (running) LoadingIndicator(Modifier.size(24.dp), color = Color(0xFF9FB4FF))
                 }
-                items(lines) { l ->
-                    Text(
-                        l.text,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 13.sp,
-                        color = when (l.kind) {
-                            0 -> MaterialTheme.colorScheme.primary
-                            2 -> MaterialTheme.colorScheme.error
-                            else -> MaterialTheme.colorScheme.onSurface
-                        },
-                        modifier = Modifier.padding(vertical = 2.dp),
-                    )
+                LazyColumn(state = list, modifier = Modifier.weight(1f).fillMaxWidth(), contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp)) {
+                    if (lines.isEmpty()) item {
+                        Text(
+                            "Commands run through ADB with shell permissions. Try a quick command below.",
+                            style = MaterialTheme.typography.bodySmall, color = Color(0xFF8D96A5),
+                        )
+                    }
+                    items(lines) { l ->
+                        Text(
+                            l.text,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 13.sp,
+                            lineHeight = 19.sp,
+                            color = when (l.kind) {
+                                0 -> Color(0xFF9FB4FF)
+                                2 -> Color(0xFFFF8A80)
+                                else -> Color(0xFFE3E7EE)
+                            },
+                            modifier = Modifier.padding(vertical = 2.dp),
+                        )
+                    }
                 }
-                if (running) item { LoadingIndicator(Modifier.size(32.dp)) }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        ) {
             listOf(
                 "getprop ro.product.model", "dumpsys battery", "cmd wifi status", "wm size",
                 "pm list packages -3", "settings get system screen_brightness",
-            ).forEach { q -> AssistChip(onClick = { run(q) }, label = { Text(q, fontFamily = FontFamily.Monospace) }) }
-            TextButton(onClick = { lines.clear() }) { Text("Clear") }
+            ).forEach { q ->
+                AssistChip(
+                    onClick = { run(q) }, shape = CircleShape,
+                    label = { Text(q, fontFamily = FontFamily.Monospace, fontSize = 12.sp) },
+                )
+            }
+            TextButton(onClick = { lines.clear() }, enabled = lines.isNotEmpty()) { Text("Clear") }
         }
+        // Pill input with a run button that morphs from a squircle (idle) to a circle (ready).
+        val ready = command.isNotBlank() && !running
+        val runCorner by animateDpAsState(if (ready) 28.dp else 16.dp, MaterialTheme.motionScheme.fastSpatialSpec(), label = "runCorner")
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
-                command, { command = it },
-                placeholder = { Text("adb shell command") },
-                singleLine = true,
-                textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                keyboardActions = KeyboardActions(onSend = { run(command); command = "" }),
-                modifier = Modifier.weight(1f),
-            )
-            FilledIconButton(onClick = { run(command); command = "" }, enabled = !running, modifier = Modifier.size(56.dp)) {
+            Surface(
+                shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                modifier = Modifier.weight(1f).heightIn(min = 56.dp),
+            ) {
+                Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("$", fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.size(10.dp))
+                    BasicTextField(
+                        value = command, onValueChange = { command = it },
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurface),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                        keyboardActions = KeyboardActions(onSend = { run(command); command = "" }),
+                        modifier = Modifier.weight(1f).semantics { contentDescription = "adb shell command" },
+                        decorationBox = { inner ->
+                            Box(contentAlignment = Alignment.CenterStart) {
+                                if (command.isEmpty()) Text("adb shell command", color = MaterialTheme.colorScheme.onSurfaceVariant, fontFamily = FontFamily.Monospace)
+                                inner()
+                            }
+                        },
+                    )
+                }
+            }
+            FilledIconButton(
+                onClick = { run(command); command = "" }, enabled = !running,
+                shape = RoundedCornerShape(runCorner),
+                modifier = Modifier.size(56.dp),
+            ) {
                 Icon(Icons.AutoMirrored.Rounded.Send, "Run")
             }
         }

@@ -37,6 +37,8 @@ import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.components.CircleIconButton
 import androidx.glance.appwidget.components.SquareIconButton
 import androidx.glance.appwidget.cornerRadius
+import androidx.glance.appwidget.appWidgetBackground
+import android.os.Build
 import androidx.glance.appwidget.provideContent
 import androidx.glance.appwidget.updateAll
 import androidx.glance.background
@@ -106,6 +108,10 @@ class KonnectWidget : GlanceAppWidget() {
         val onContent: ColorProvider,
         val off: ColorProvider,
         val offContent: ColorProvider,
+        /** Tonal container for the status chip, now-playing line and second device. */
+        val chip: ColorProvider,
+        val chipText: ColorProvider,
+        val ringBg: Int?,
     )
 
     @Composable
@@ -153,7 +159,7 @@ class KonnectWidget : GlanceAppWidget() {
         )
 
         Box(
-            GlanceModifier.fillMaxSize().background(p.background).cornerRadius(28.dp)
+            GlanceModifier.fillMaxSize().appWidgetBackground().background(p.background).widgetCorners()
                 .clickable(actionStartActivity<MainActivity>()),
             contentAlignment = Alignment.Center,
         ) {
@@ -171,7 +177,7 @@ class KonnectWidget : GlanceAppWidget() {
     /** 1×1: the ring alone. */
     @Composable
     private fun Tiny(m: Model, p: Palette, size: DpSize) {
-        Ring(m.status, p, minOf(size.width, size.height) - 8.dp)
+        Ring(m.status, p, minOf(size.width, size.height) - 12.dp, withBackground = true)
     }
 
     /** One row: ring, then text, then as many buttons as fit. */
@@ -189,6 +195,7 @@ class KonnectWidget : GlanceAppWidget() {
                 if (config.showName) Title(m.name, p, 15.sp)
                 if (config.showStatus) Body(m.subtitle, p)
             }
+            if (controls.isNotEmpty()) Spacer(GlanceModifier.width(4.dp))
             controls.forEach {
                 Spacer(GlanceModifier.width(6.dp))
                 ControlButton(it, m, p, button, square = true)
@@ -231,7 +238,7 @@ class KonnectWidget : GlanceAppWidget() {
     @Composable
     private fun PanelLayout(m: Model, config: WidgetConfig, p: Palette, size: DpSize, settings: Action, large: Boolean) {
         val button = if (large) 52.dp else 46.dp
-        val perRow = ((size.width - 20.dp) / (button + 8.dp)).toInt().coerceIn(1, 6)
+        val perRow = ((size.width - 32.dp) / (button + 8.dp)).toInt().coerceIn(1, 6)
         val headerHeight = if (large) 74.dp else 54.dp
         val secondHeight = if (large && m.second != null) 34.dp else 0.dp
         // The now-playing line takes a slot from the buttons, and only appears when there's room for it.
@@ -240,9 +247,9 @@ class KonnectWidget : GlanceAppWidget() {
         val rows = ((size.height - headerHeight - secondHeight - mediaHeight - 28.dp) / (button + 8.dp)).toInt().coerceIn(0, 3)
         val controls = controlsFor(m, config).take(perRow * rows)
 
-        Column(GlanceModifier.fillMaxSize().padding(14.dp)) {
+        Column(GlanceModifier.fillMaxSize().padding(16.dp)) {
             Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Ring(m.status, p, if (large) 72.dp else 50.dp)
+                Ring(m.status, p, if (large) 72.dp else 52.dp)
                 Spacer(GlanceModifier.width(12.dp))
                 Column(GlanceModifier.defaultWeight()) {
                     if (config.showName) Title(m.name, p, if (large) 18.sp else 16.sp)
@@ -251,15 +258,21 @@ class KonnectWidget : GlanceAppWidget() {
                 }
                 CircleIconButton(
                     ImageProvider(R.drawable.ic_w_settings), "Widget settings", settings,
-                    modifier = GlanceModifier.size(36.dp), backgroundColor = null, contentColor = p.textVariant,
+                    modifier = GlanceModifier.size(40.dp), backgroundColor = p.off, contentColor = p.offContent,
                 )
             }
             m.second?.takeIf { large }?.let { (name, s) ->
-                Spacer(GlanceModifier.height(6.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Spacer(GlanceModifier.height(8.dp))
+                Row(
+                    GlanceModifier.fillMaxWidth().background(p.chip).cornerRadius(16.dp).padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Ring(s, p, 28.dp)
-                    Spacer(GlanceModifier.width(8.dp))
-                    Body("$name · " + if (s.charging) "charging" else "on battery", p)
+                    Spacer(GlanceModifier.width(10.dp))
+                    Text(
+                        "$name · " + if (s.charging) "charging" else "on battery", maxLines = 1,
+                        style = TextStyle(color = p.chipText, fontSize = 12.sp, fontWeight = FontWeight.Medium),
+                    )
                 }
             }
             if (showMedia && m.media != null) {
@@ -283,11 +296,12 @@ class KonnectWidget : GlanceAppWidget() {
     // ---------------------------------------------------------------- pieces
 
     @Composable
-    private fun Ring(status: DeviceStatus?, p: Palette, size: Dp) {
+    private fun Ring(status: DeviceStatus?, p: Palette, size: Dp, withBackground: Boolean = false) {
         val px = (size.value * 3).roundToInt().coerceIn(48, 360)
         val bmp = RingBitmap.render(
             percent = status?.batteryPercent ?: -1, charging = status?.charging == true, size = px,
             indicator = p.ring, track = p.track, text = p.ringText,
+            background = if (withBackground) p.ringBg else null,
         )
         Image(
             ImageProvider(bmp),
@@ -299,17 +313,20 @@ class KonnectWidget : GlanceAppWidget() {
     /** Art (or a note icon), the title, and the artist. */
     @Composable
     private fun MediaLine(media: MediaInfo, art: Bitmap?, p: Palette) {
-        Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            GlanceModifier.fillMaxWidth().background(p.chip).cornerRadius(18.dp).padding(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             if (art != null) {
                 Image(
                     ImageProvider(art), contentDescription = "Album art",
-                    modifier = GlanceModifier.size(36.dp).cornerRadius(10.dp),
+                    modifier = GlanceModifier.size(36.dp).cornerRadius(12.dp),
                 )
             } else {
-                Box(GlanceModifier.size(36.dp).background(p.off).cornerRadius(10.dp), contentAlignment = Alignment.Center) {
+                Box(GlanceModifier.size(36.dp).background(p.on).cornerRadius(12.dp), contentAlignment = Alignment.Center) {
                     Image(
                         ImageProvider(R.drawable.ic_w_music), contentDescription = null,
-                        modifier = GlanceModifier.size(20.dp), colorFilter = ColorFilter.tint(p.offContent),
+                        modifier = GlanceModifier.size(20.dp), colorFilter = ColorFilter.tint(p.onContent),
                     )
                 }
             }
@@ -317,10 +334,10 @@ class KonnectWidget : GlanceAppWidget() {
             Column(GlanceModifier.defaultWeight()) {
                 Text(
                     media.title.ifBlank { "Unknown title" }, maxLines = 1,
-                    style = TextStyle(color = p.text, fontSize = 13.sp, fontWeight = FontWeight.Medium),
+                    style = TextStyle(color = p.chipText, fontSize = 13.sp, fontWeight = FontWeight.Bold),
                 )
                 val sub = listOf(media.artist, if (media.playing) "" else "Paused").filter { it.isNotBlank() }.joinToString(" · ")
-                if (sub.isNotEmpty()) Body(sub, p)
+                if (sub.isNotEmpty()) Text(sub, maxLines = 1, style = TextStyle(color = p.chipText, fontSize = 11.sp))
             }
         }
     }
@@ -373,6 +390,8 @@ class KonnectWidget : GlanceAppWidget() {
                 ring = c.primary.argb(), track = c.surface.getColor(context).copy(alpha = 0.6f).toArgb(),
                 ringText = c.onPrimaryContainer.argb(),
                 on = c.primary, onContent = c.onPrimary, off = c.surface, offContent = c.onSurface,
+                chip = ColorProvider(c.surface.getColor(context).copy(alpha = 0.55f)), chipText = c.onPrimaryContainer,
+                ringBg = c.surface.getColor(context).copy(alpha = 0.45f).toArgb(),
             )
             WidgetStyle.SUBTLE -> Palette(
                 background = ColorProvider(c.surface.getColor(context).copy(alpha = 0.55f)),
@@ -380,14 +399,23 @@ class KonnectWidget : GlanceAppWidget() {
                 ring = c.primary.argb(), track = c.surfaceVariant.argb(), ringText = c.onSurface.argb(),
                 on = c.primary, onContent = c.onPrimary,
                 off = ColorProvider(c.surfaceVariant.getColor(context).copy(alpha = 0.8f)), offContent = c.onSurfaceVariant,
+                chip = ColorProvider(c.surfaceVariant.getColor(context).copy(alpha = 0.6f)), chipText = c.onSurfaceVariant,
+                ringBg = c.surfaceVariant.getColor(context).copy(alpha = 0.5f).toArgb(),
             )
             WidgetStyle.TINTED -> Palette(
                 background = c.widgetBackground, text = c.onSurface, textVariant = c.onSurfaceVariant,
                 ring = c.primary.argb(), track = c.secondaryContainer.argb(), ringText = c.onSurface.argb(),
                 on = c.primary, onContent = c.onPrimary, off = c.secondaryContainer, offContent = c.onSecondaryContainer,
+                chip = c.secondaryContainer, chipText = c.onSecondaryContainer,
+                ringBg = c.secondaryContainer.argb().let { (it and 0x00FFFFFF) or (0x80 shl 24) },
             )
         }
     }
+
+    /** The system's own widget corner radius where it exists, so the widget matches its neighbours. */
+    private fun GlanceModifier.widgetCorners(): GlanceModifier =
+        if (Build.VERSION.SDK_INT >= 31) cornerRadius(android.R.dimen.system_app_widget_background_radius)
+        else cornerRadius(24.dp)
 
     companion object {
         private val TINY = DpSize(40.dp, 40.dp)
