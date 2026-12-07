@@ -59,6 +59,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.konnect.app.BuildConfig
 import com.konnect.app.KonnectApp
 import com.konnect.app.core.SyncSettings
+import com.konnect.app.device.Permissions
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.automirrored.rounded.Chat
+import androidx.compose.material.icons.rounded.PhotoLibrary
 import com.konnect.app.service.NotificationMirrorService
 import com.konnect.app.service.Notifications
 import com.konnect.app.ui.components.DeviceAvatar
@@ -121,6 +126,11 @@ fun SettingsScreen() {
                     },
                     { s -> SegmentedToggle(s, "Notification sharing", "Mirror notifications in both directions", settings.notifications) { v -> update { it.copy(notifications = v) } } },
                     { s -> SegmentedToggle(s, "Allow quick controls", "Let the other device use quick controls on this one", settings.allowRemoteControl) { v -> update { it.copy(allowRemoteControl = v) } } },
+                    { s -> SegmentedToggle(s, "Receive files", "Save files the other device sends to Downloads/Konnect", settings.receiveFiles) { v -> update { it.copy(receiveFiles = v) } } },
+                    { s -> SegmentedToggle(s, "Now playing", "Share what's playing, and show what's playing on the other device", settings.nowPlaying) { v -> update { it.copy(nowPlaying = v) } } },
+                    if (Permissions.hasTelephony(context)) {
+                        { s -> SegmentedToggle(s, "Call alerts", "Show incoming calls on the other device", settings.shareCalls) { v -> update { it.copy(shareCalls = v) } } }
+                    } else null,
                 )
 
                 SectionHeader("Remote access")
@@ -129,6 +139,10 @@ fun SettingsScreen() {
                     { s -> SegmentedToggle(s, "Terminal", "Run shell commands on this device", settings.allowRemoteShell, leading = { Icon(Icons.Rounded.Terminal, null) }) { v -> update { it.copy(allowRemoteShell = v) } } },
                     { s -> SegmentedToggle(s, "Screen", "View and control this screen", settings.allowRemoteScreen, leading = { Icon(Icons.Rounded.ScreenShare, null) }) { v -> update { it.copy(allowRemoteScreen = v) } } },
                     { s -> SegmentedToggle(s, "Camera", "Use this device's camera", settings.allowRemoteCamera, leading = { Icon(Icons.Rounded.Camera, null) }) { v -> update { it.copy(allowRemoteCamera = v) } } },
+                    if (Permissions.hasTelephony(context)) {
+                        { s -> SegmentedToggle(s, "Messages", "Read and send this phone's texts", settings.allowRemoteMessages, leading = { Icon(Icons.AutoMirrored.Rounded.Chat, null) }) { v -> update { it.copy(allowRemoteMessages = v) } } }
+                    } else null,
+                    { s -> SegmentedToggle(s, "Photos", "Browse and download this device's photos", settings.allowRemotePhotos, leading = { Icon(Icons.Rounded.PhotoLibrary, null) }) { v -> update { it.copy(allowRemotePhotos = v) } } },
                 )
 
                 SectionHeader("Device watch")
@@ -175,6 +189,13 @@ fun SettingsScreen() {
                         { s -> PermissionRow(s, "Do Not Disturb access (silent mode, DND)", nm.isNotificationPolicyAccessGranted, Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)) },
                         { s -> PermissionRow(s, "Display over other apps (open panels and camera instantly)", Settings.canDrawOverlays(context), Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, pkg)) },
                         { s -> PermissionRow(s, "Bluetooth & nearby devices", app.connection.bluetooth.hasPermission(), Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg)) },
+                        if (Permissions.hasTelephony(context)) {
+                            { s -> RuntimePermissionRow(s, "Text messages & contacts (Messages)", Permissions.smsGranted(context), Permissions.SMS) { resumes++ } }
+                        } else null,
+                        if (Permissions.hasTelephony(context)) {
+                            { s -> RuntimePermissionRow(s, "Phone (call alerts)", Permissions.callsGranted(context), Permissions.CALLS) { resumes++ } }
+                        } else null,
+                        { s -> RuntimePermissionRow(s, "Photos (share your gallery)", Permissions.photosGranted(context), Permissions.PHOTOS) { resumes++ } },
                     )
                 }
 
@@ -317,6 +338,43 @@ private fun UpdatesGroup(settings: SyncSettings, update: ((SyncSettings) -> Sync
             ) { Text("Release notes") }
         },
     )
+}
+
+/** Asks for runtime [permissions]; if Android won't ask again, opens the app's settings. */
+@Composable
+private fun RuntimePermissionRow(
+    shapes: androidx.compose.material3.ListItemShapes,
+    title: String,
+    granted: Boolean,
+    permissions: Array<String>,
+    onResult: () -> Unit,
+) {
+    val context = LocalContext.current
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        onResult()
+        if (result.isNotEmpty() && result.values.none { it }) {
+            runCatching {
+                context.startActivity(
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            }
+        }
+    }
+    SegmentedListItem(
+        colors = segmentedColors(),
+        onClick = { launcher.launch(permissions) },
+        shapes = shapes,
+        enabled = !granted,
+        supportingContent = { Text(if (granted) "Allowed" else "Tap to allow") },
+        leadingContent = {
+            Icon(
+                if (granted) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline,
+                contentDescription = null,
+                tint = if (granted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+            )
+        },
+    ) { Text(title) }
 }
 
 @Composable

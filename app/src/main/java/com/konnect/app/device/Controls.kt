@@ -110,9 +110,17 @@ class Controls(private val context: Context, private val monitor: DeviceMonitor)
             ControlResult(true, "Volume ${(v * 100f / max.coerceAtLeast(1)).roundToInt()}%")
         }
 
-        Action.MEDIA_PLAY_PAUSE -> mediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, "Play/pause")
-        Action.MEDIA_NEXT -> mediaKey(KeyEvent.KEYCODE_MEDIA_NEXT, "Next track")
-        Action.MEDIA_PREVIOUS -> mediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS, "Previous track")
+        // The active media session handles these when there is one; otherwise send media keys.
+        Action.MEDIA_PLAY_PAUSE -> KonnectApp.instance.nowPlayingHost.control(action, value)
+            ?: mediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, "Play/pause")
+        Action.MEDIA_NEXT -> KonnectApp.instance.nowPlayingHost.control(action, value)
+            ?: mediaKey(KeyEvent.KEYCODE_MEDIA_NEXT, "Next track")
+        Action.MEDIA_PREVIOUS -> KonnectApp.instance.nowPlayingHost.control(action, value)
+            ?: mediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS, "Previous track")
+        Action.MEDIA_SEEK -> KonnectApp.instance.nowPlayingHost.control(action, value)
+            ?: ControlResult(false, "Nothing is playing")
+        Action.CALL_SILENCE -> KonnectApp.instance.calls.silence()
+        Action.CALL_DECLINE -> KonnectApp.instance.calls.decline()
 
         Action.FIND_DEVICE -> {
             FindMyDevice.start(context)

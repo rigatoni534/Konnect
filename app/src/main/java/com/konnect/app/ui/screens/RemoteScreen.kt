@@ -53,6 +53,7 @@ import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.ScreenShare
 import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material.icons.rounded.CropSquare
 import androidx.compose.material3.AssistChip
@@ -111,7 +112,7 @@ import com.konnect.app.core.ScreenInputType
 import com.konnect.app.ui.components.SectionHeader
 import kotlinx.coroutines.launch
 
-private enum class RemoteView { HOME, SCREEN, CAMERA, TERMINAL }
+private enum class RemoteView { HOME, SCREEN, CAMERA, TERMINAL, PHOTOS }
 
 @Composable
 fun RemoteScreen() {
@@ -122,6 +123,7 @@ fun RemoteScreen() {
         RemoteView.SCREEN -> ScreenViewer { view = RemoteView.HOME }
         RemoteView.CAMERA -> CameraViewer { view = RemoteView.HOME }
         RemoteView.TERMINAL -> TerminalView { view = RemoteView.HOME }
+        RemoteView.PHOTOS -> PhotosScreen { view = RemoteView.HOME }
     }
 }
 
@@ -155,10 +157,26 @@ private fun RemoteHome(open: (RemoteView) -> Unit) {
                     tone = Tone.TERTIARY,
                 ) { open(RemoteView.CAMERA) }
             }
-            FeatureCard(
-                Icons.Rounded.Terminal, "Terminal", "Run ADB shell commands on either device",
-                MaterialShapes.Pill, enabled = true, modifier = Modifier.fillMaxWidth(),
-            ) { open(RemoteView.TERMINAL) }
+            val connected = state as? LinkState.Connected
+            if (connected != null && connected.revision >= 3 && remote?.caps?.telephony == true) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    FeatureCard(
+                        Icons.Rounded.PhotoLibrary, "Photos",
+                        if (remote?.caps?.gallery == true) "Browse & download" else "Allow photos on $peer first",
+                        MaterialShapes.Clover4Leaf, enabled = true, modifier = Modifier.weight(1f),
+                        tone = Tone.SECONDARY,
+                    ) { open(RemoteView.PHOTOS) }
+                    FeatureCard(
+                        Icons.Rounded.Terminal, "Terminal", "ADB shell on either device",
+                        MaterialShapes.Pill, enabled = true, modifier = Modifier.weight(1f),
+                    ) { open(RemoteView.TERMINAL) }
+                }
+            } else {
+                FeatureCard(
+                    Icons.Rounded.Terminal, "Terminal", "Run ADB shell commands on either device",
+                    MaterialShapes.Pill, enabled = true, modifier = Modifier.fillMaxWidth(),
+                ) { open(RemoteView.TERMINAL) }
+            }
 
             SectionHeader("ADB on this device")
             SelfAdbCard()

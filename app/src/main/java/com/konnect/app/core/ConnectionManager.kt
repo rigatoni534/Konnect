@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.net.Socket
 import java.util.concurrent.atomic.AtomicLong
 
@@ -45,6 +46,8 @@ sealed interface LinkState {
         val name: String,
         val kind: DeviceKind,
         val transport: TransportKind,
+        /** The peer's [Hello.revision]: below [PROTOCOL_REVISION] it lacks the newest features. */
+        val revision: Int = PROTOCOL_REVISION,
     ) : LinkState
 }
 
@@ -343,7 +346,7 @@ class ConnectionManager(
             if (pairing === s) pairing = null
         }
         val peer = s.peer
-        _state.value = LinkState.Connected(peer.deviceId, peer.name, peer.kind, s.link.kind)
+        _state.value = LinkState.Connected(peer.deviceId, peer.name, peer.kind, s.link.kind, peer.revision)
         prefs.updatePaired(peer.deviceId) {
             when (s.link.kind) {
                 TransportKind.WIFI -> it.copy(
@@ -357,6 +360,11 @@ class ConnectionManager(
         monitor.refresh()
         send(Packet.Status(monitor.status.value))
         sendNotificationSnapshot()
+        if (peer.revision >= 3) {
+            runCatching { app.nowPlayingHost.onConnected() }
+            runCatching { app.calls.onConnected() }
+            runCatching { app.smsHost.onConnected() }
+        }
         return true
     }
 
@@ -365,7 +373,7 @@ class ConnectionManager(
             while (!s.closed) {
                 val p = s.channel.receive()
                 s.lastSeen = System.currentTimeMillis()
-                handle(s, p)
+                if (p != null) handle(s, p) // null: a packet from a newer Konnect we don't know
             }
         } catch (e: KeyMismatchException) {
             if (!s.closed) _messages.tryEmit(e.message!!)
@@ -392,9 +400,13 @@ class ConnectionManager(
                 _remoteNotifications.value.forEach { Notifications.cancelMirrored(context, it.key) }
                 _remoteNotifications.value = emptyList()
                 _remoteStatus.value = null
-                val app = KonnectApp.instance
                 app.remoteHost.stopAll()
                 app.remoteViewer.reset()
+                listOf(
+                    app.transfers::onDisconnected, app.galleryViewer::onDisconnected,
+                    app.smsHost::onDisconnected, app.smsViewer::onDisconnected, app.calls::onDisconnected,
+                    app.nowPlayingHost::onDisconnected, app.nowPlaying::onDisconnected,
+                ).forEach { runCatching { it() } }
                 // Device watch: warn if the other device vanished and doesn't come back.
                 if (!s.graceful && prefs.settings.value.watchLeftBehind &&
                     System.currentTimeMillis() - s.startedAt > 60_000
@@ -485,6 +497,19 @@ class ConnectionManager(
             is Packet.CameraFrame -> remoteViewer.onCameraFrame(p)
             is Packet.CameraPhoto -> remoteViewer.onPhoto(p, s.peer.name)
             is Packet.RemoteState -> remoteViewer.onRemoteState(p)
+
+            // ---- Revision 3 ----
+            is Packet.NotificationAction -> NotificationMirrorService.performAction(p.key, p.index, p.reply)
+            is Packet.FileStart, is Packet.FileChunk, is Packet.FileEnd, is Packet.FileCancel ->
+                app.transfers.onPacket(p, s.peer.name)
+            is Packet.GalleryRequest, is Packet.GalleryFetch -> app.galleryHost.onPacket(p, s.peer.name)
+            is Packet.GalleryPage -> app.galleryViewer.onPacket(p, s.peer.name)
+            is Packet.SmsThreadsRequest, is Packet.SmsMessagesRequest, is Packet.SmsSend ->
+                app.smsHost.onPacket(p, s.peer.name)
+            is Packet.SmsThreads, is Packet.SmsMessages, is Packet.SmsSendResult, is Packet.SmsReceived ->
+                app.smsViewer.onPacket(p, s.peer.name)
+            is Packet.CallState -> app.calls.onCallState(p, s.peer.name)
+            is Packet.NowPlaying, Packet.NowPlayingCleared -> if (settings.nowPlaying) app.nowPlaying.onPacket(p)
         }
     }
 
@@ -492,6 +517,7 @@ class ConnectionManager(
     // Outgoing API (safe to call from any thread)
     // -----------------------------------------------------------------------------------------
 
+    private val app get() = KonnectApp.instance
     private val remoteHost get() = KonnectApp.instance.remoteHost
     private val remoteViewer get() = KonnectApp.instance.remoteViewer
     private val lossyInFlight = java.util.concurrent.atomic.AtomicInteger(0)
@@ -516,6 +542,7 @@ class ConnectionManager(
      */
     fun sendLossy(p: Packet): Boolean {
         val s = active ?: return false
+        if (p.minRevision() > s.peer.revision) return false
         if (lossyInFlight.incrementAndGet() > 2) {
             lossyInFlight.decrementAndGet()
             return false
@@ -532,8 +559,39 @@ class ConnectionManager(
         return true
     }
 
+    /** The other device's feature revision (0 when disconnected or older than Konnect 3.1). */
+    val peerRevision: Int get() = active?.peer?.revision ?: 0
+
+    /** True when connected to a device that understands packets from revision [rev]. */
+    fun peerSupports(rev: Int): Boolean = active != null && peerRevision >= rev
+
+    /** Kind of the current link (Wi-Fi or Bluetooth), or null when disconnected. */
+    val transport: TransportKind? get() = active?.link?.kind
+
+    /**
+     * Sends [p] and suspends until it has been written, so large transfers stream with
+     * backpressure instead of queueing everything in memory. Returns false when disconnected, when
+     * the peer is too old for [p], or when the write failed (the link is then closed).
+     */
+    suspend fun sendAwait(p: Packet): Boolean {
+        val s = active ?: return false
+        if (p.minRevision() > s.peer.revision) return false
+        return withContext(sendQueue) {
+            if (s.closed) return@withContext false
+            try {
+                s.channel.send(p)
+                true
+            } catch (e: Exception) {
+                Log.w(TAG, "Send failed", e)
+                s.close()
+                false
+            }
+        }
+    }
+
     private fun send(p: Packet) {
         val s = active ?: return
+        if (p.minRevision() > s.peer.revision) return // the other device is too old for this
         scope.launch(sendQueue) {
             try {
                 s.channel.send(p)

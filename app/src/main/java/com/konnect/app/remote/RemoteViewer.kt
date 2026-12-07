@@ -37,6 +37,10 @@ class RemoteViewer(private val context: Context) {
     private val _cameraActive = MutableStateFlow(false)
     val cameraActive: StateFlow<Boolean> = _cameraActive.asStateFlow()
 
+    private val _featureStates = MutableStateFlow<Map<RemoteFeature, Packet.RemoteState>>(emptyMap())
+    /** Last RemoteState the other device sent per feature (e.g. "Waiting for permission"). */
+    val featureStates: StateFlow<Map<RemoteFeature, Packet.RemoteState>> = _featureStates.asStateFlow()
+
     private val _lastPhoto = MutableStateFlow<ImageBitmap?>(null)
     val lastPhoto: StateFlow<ImageBitmap?> = _lastPhoto.asStateFlow()
 
@@ -119,8 +123,9 @@ class RemoteViewer(private val context: Context) {
         when (p.feature) {
             RemoteFeature.SCREEN -> if (!p.active) { _screenActive.value = false; _screen.value = null }
             RemoteFeature.CAMERA -> if (!p.active) { _cameraActive.value = false; _camera.value = null }
-            RemoteFeature.SHELL -> Unit
+            RemoteFeature.SHELL, RemoteFeature.MESSAGES, RemoteFeature.PHOTOS -> Unit
         }
+        _featureStates.value = _featureStates.value + (p.feature to p)
         if (p.message.isNotBlank()) conn.postMessage(p.message)
     }
 
@@ -129,6 +134,7 @@ class RemoteViewer(private val context: Context) {
         _screen.value = null
         _cameraActive.value = false
         _camera.value = null
+        _featureStates.value = emptyMap()
         pendingShell.values.forEach { it.complete(ShellResult("Disconnected", -1)) }
         pendingShell.clear()
     }

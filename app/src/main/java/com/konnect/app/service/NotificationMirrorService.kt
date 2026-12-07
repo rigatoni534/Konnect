@@ -100,5 +100,11 @@ class NotificationMirrorService : NotificationListenerService() {
         fun dismiss(key: String) {
             instance?.runCatching { cancelNotification(key) }
         }
+
+        /**
+         * Runs action [index] (as listed in MirroredNotification.actions) of this device's
+         * notification [key], filling its RemoteInput with [reply] for Reply actions. STUB.
+         */
+        fun performAction(key: String, index: Int, reply: String?) = Unit
     }
 }

@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Devices
+import androidx.compose.material.icons.automirrored.outlined.Chat
+import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SettingsRemote
@@ -53,6 +55,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.konnect.app.KonnectApp
 import com.konnect.app.core.LinkState
 import com.konnect.app.ui.screens.HomeScreen
+import com.konnect.app.ui.screens.MessagesScreen
 import com.konnect.app.ui.screens.NotificationsScreen
 import com.konnect.app.ui.screens.PairingDialog
 import com.konnect.app.ui.screens.RemoteScreen
@@ -60,6 +63,7 @@ import com.konnect.app.ui.screens.SettingsScreen
 
 private enum class Tab(val label: String, val icon: ImageVector, val selectedIcon: ImageVector) {
     Devices("Devices", Icons.Outlined.Devices, Icons.Rounded.Devices),
+    Messages("Messages", Icons.AutoMirrored.Outlined.Chat, Icons.AutoMirrored.Rounded.Chat),
     Alerts("Notifications", Icons.Outlined.Notifications, Icons.Rounded.Notifications),
     Remote("Remote", Icons.Outlined.SettingsRemote, Icons.Rounded.SettingsRemote),
     Settings("Settings", Icons.Outlined.Settings, Icons.Rounded.Settings),
@@ -71,7 +75,19 @@ fun KonnectRoot() {
     val app = KonnectApp.instance
     val state by app.connection.state.collectAsStateWithLifecycle()
     val notifications by app.connection.remoteNotifications.collectAsStateWithLifecycle()
+    val remoteStatus by app.connection.remoteStatus.collectAsStateWithLifecycle()
+    val unreadTexts by app.smsViewer.unread.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(Tab.Devices) }
+    // Messages only makes sense when the other device is a phone running Konnect 3.1+.
+    val showMessages = (state as? LinkState.Connected)?.let { it.revision >= 3 } == true &&
+        remoteStatus?.caps?.telephony == true
+    val tabs = Tab.entries.filter { it != Tab.Messages || showMessages }
+    LaunchedEffect(showMessages) { if (!showMessages && tab == Tab.Messages) tab = Tab.Devices }
+    fun badgeFor(t: Tab) = when (t) {
+        Tab.Alerts -> notifications.size
+        Tab.Messages -> unreadTexts
+        else -> 0
+    }
     val snackbar = remember { SnackbarHostState() }
 
     LaunchedEffect(Unit) {
@@ -82,6 +98,7 @@ fun KonnectRoot() {
     LaunchedEffect(navRequest) {
         when (navRequest) {
             "devices" -> tab = Tab.Devices
+            "messages" -> tab = Tab.Messages
             "notifications" -> tab = Tab.Alerts
             "remote" -> tab = Tab.Remote
             "settings" -> tab = Tab.Settings
@@ -107,6 +124,7 @@ fun KonnectRoot() {
         ) { t ->
             when (t) {
                 Tab.Devices -> HomeScreen(onOpenSettings = { tab = Tab.Settings })
+                Tab.Messages -> MessagesScreen()
                 Tab.Alerts -> NotificationsScreen()
                 Tab.Remote -> RemoteScreen()
                 Tab.Settings -> SettingsScreen()
@@ -119,11 +137,11 @@ fun KonnectRoot() {
         bottomBar = {
             if (!wide) {
                 ShortNavigationBar {
-                    Tab.entries.forEach { t ->
+                    tabs.forEach { t ->
                         ShortNavigationBarItem(
                             selected = tab == t,
                             onClick = { tab = t },
-                            icon = { TabIcon(t, tab == t, if (t == Tab.Alerts) notifications.size else 0) },
+                            icon = { TabIcon(t, tab == t, badgeFor(t)) },
                             label = { Text(t.label) },
                         )
                     }
@@ -150,11 +168,11 @@ fun KonnectRoot() {
                         }
                     },
                 ) {
-                    Tab.entries.forEach { t ->
+                    tabs.forEach { t ->
                         WideNavigationRailItem(
                             selected = tab == t,
                             onClick = { tab = t },
-                            icon = { TabIcon(t, tab == t, if (t == Tab.Alerts) notifications.size else 0) },
+                            icon = { TabIcon(t, tab == t, badgeFor(t)) },
                             label = { Text(t.label) },
                             railExpanded = expanded,
                         )

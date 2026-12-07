@@ -184,6 +184,10 @@ class DeviceMonitor(private val context: Context, private val prefs: Prefs) {
                 telephony = pm.hasSystemFeature(PackageManager.FEATURE_TELEPHONY),
                 camera = pm.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY),
                 adbSupported = adb.selfSupported,
+                sms = Permissions.smsGranted(context),
+                calls = Permissions.callsGranted(context),
+                gallery = Permissions.photosGranted(context),
+                mediaSessions = NotificationMirrorService.isEnabled(context),
             ),
         )
     }

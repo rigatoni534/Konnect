@@ -36,6 +36,15 @@ data class SyncSettings(
     val allowRemoteShell: Boolean = false,
     val allowRemoteScreen: Boolean = false,
     val allowRemoteCamera: Boolean = false,
+    val allowRemoteMessages: Boolean = false,
+    val allowRemotePhotos: Boolean = false,
+    // Konnect 3.1
+    /** Tell the other device about incoming calls (phone only). */
+    val shareCalls: Boolean = true,
+    /** Accept files sent from the other device. */
+    val receiveFiles: Boolean = true,
+    /** Share what's playing on this device, and show what's playing on the other one. */
+    val nowPlaying: Boolean = true,
     // Device watch alerts about the other device.
     val watchLowBattery: Boolean = true,
     val watchCharged: Boolean = true,

@@ -8,6 +8,14 @@ import com.konnect.app.core.ConnectionManager
 import com.konnect.app.remote.RemoteHost
 import com.konnect.app.remote.RemoteViewer
 import com.konnect.app.update.Updater
+import com.konnect.app.gallery.GalleryHost
+import com.konnect.app.gallery.GalleryViewer
+import com.konnect.app.media.NowPlayingHost
+import com.konnect.app.media.NowPlayingViewer
+import com.konnect.app.telephony.CallWatcher
+import com.konnect.app.telephony.SmsHost
+import com.konnect.app.telephony.SmsViewer
+import com.konnect.app.transfer.TransferManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -35,6 +43,24 @@ class KonnectApp : Application() {
     lateinit var updater: Updater
         private set
 
+    // Konnect 3.1 features. Each handles its own packets; ConnectionManager routes to them.
+    lateinit var transfers: TransferManager
+        private set
+    lateinit var galleryHost: GalleryHost
+        private set
+    lateinit var galleryViewer: GalleryViewer
+        private set
+    lateinit var smsHost: SmsHost
+        private set
+    lateinit var smsViewer: SmsViewer
+        private set
+    lateinit var calls: CallWatcher
+        private set
+    lateinit var nowPlayingHost: NowPlayingHost
+        private set
+    lateinit var nowPlaying: NowPlayingViewer
+        private set
+
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var startedActivities = 0
     val isInForeground: Boolean get() = startedActivities > 0
@@ -48,6 +74,14 @@ class KonnectApp : Application() {
         remoteHost = RemoteHost(this)
         remoteViewer = RemoteViewer(this)
         updater = Updater(this, prefs)
+        transfers = TransferManager(this)
+        galleryHost = GalleryHost(this)
+        galleryViewer = GalleryViewer(this)
+        smsHost = SmsHost(this)
+        smsViewer = SmsViewer(this)
+        calls = CallWatcher(this)
+        nowPlayingHost = NowPlayingHost(this)
+        nowPlaying = NowPlayingViewer(this)
         monitor = DeviceMonitor(this, prefs)
         controls = Controls(this, monitor)
         connection = ConnectionManager(this, prefs, monitor, controls)

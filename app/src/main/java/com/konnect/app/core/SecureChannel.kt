@@ -104,6 +104,7 @@ class SecureChannel(
             kind = self.kind,
             publicKey = kp.public.encoded.b64(),
             nonce = myNonce.b64(),
+            revision = PROTOCOL_REVISION,
         )
         writeRaw(KonnectJson.encodeToString(Hello.serializer(), hello).toByteArray())
         val peer = KonnectJson.decodeFromString(Hello.serializer(), String(readRaw()))
@@ -163,8 +164,12 @@ class SecureChannel(
         }
     }
 
-    /** Blocks until the next packet arrives. Throws on tampering, wrong key or disconnect. */
-    fun receive(): Packet {
+    /**
+     * Blocks until the next packet arrives. Throws on tampering, wrong key or disconnect. Returns
+     * null for a packet this version doesn't understand (sent by a newer Konnect), so the link
+     * stays up.
+     */
+    fun receive(): Packet? {
         val data = readRaw()
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, recvKey, GCMParameterSpec(128, nonce(recvCounter++)))
@@ -173,7 +178,7 @@ class SecureChannel(
         } catch (e: Exception) {
             throw KeyMismatchException()
         }
-        return KonnectJson.decodeFromString(Packet.serializer(), String(plain))
+        return decodePacket(String(plain))
     }
 
     private fun nonce(counter: Long) = ByteBuffer.allocate(12).putInt(0).putLong(counter).array()

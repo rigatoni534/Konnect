@@ -52,6 +52,8 @@ class RemoteHost(private val context: Context) {
             RemoteFeature.SHELL -> s.allowRemoteShell
             RemoteFeature.SCREEN -> s.allowRemoteScreen
             RemoteFeature.CAMERA -> s.allowRemoteCamera
+            RemoteFeature.MESSAGES -> s.allowRemoteMessages
+            RemoteFeature.PHOTOS -> s.allowRemotePhotos
         }
         return always || (grants[f] ?: 0) > System.currentTimeMillis()
     }
@@ -64,13 +66,19 @@ class RemoteHost(private val context: Context) {
                     RemoteFeature.SHELL -> it.copy(allowRemoteShell = true)
                     RemoteFeature.SCREEN -> it.copy(allowRemoteScreen = true)
                     RemoteFeature.CAMERA -> it.copy(allowRemoteCamera = true)
+                    RemoteFeature.MESSAGES -> it.copy(allowRemoteMessages = true)
+                    RemoteFeature.PHOTOS -> it.copy(allowRemotePhotos = true)
                 }
             }
         } else grants[f] = System.currentTimeMillis() + 15 * 60_000
         Notifications.cancel(context, Alerts.ID_CONSENT)
     }
 
-    private fun checkConsent(f: RemoteFeature, peer: String): Boolean {
+    /**
+     * True if [f] is allowed. Otherwise posts the "Allow X to …?" notification here and tells the
+     * other device it's waiting (RemoteState with active=false). Use for every remote feature.
+     */
+    fun checkConsent(f: RemoteFeature, peer: String): Boolean {
         if (isAllowed(f)) return true
         Alerts.consent(context, peer, f)
         send(Packet.RemoteState(f, false, "Waiting for permission. Tap Allow on ${app.prefs.deviceName.value}, then try again."))
