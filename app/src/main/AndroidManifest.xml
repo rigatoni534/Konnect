@@ -174,5 +174,10 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/konnect_widget_info" />
         </receiver>
+
+        <!-- Konnect 3.1: messages & calls -->
+        <receiver
+            android:name=".telephony.CallActionReceiver"
+            android:exported="false" />
     </application>
 </manifest>
