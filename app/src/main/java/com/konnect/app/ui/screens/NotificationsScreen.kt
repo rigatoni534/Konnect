@@ -1,6 +1,13 @@
 package com.konnect.app.ui.screens
 
 import android.content.Intent
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material.icons.rounded.ClearAll
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.ListItemShapes
+import androidx.compose.material3.SegmentedListItem
+import com.konnect.app.ui.components.ScreenScaffold
+import com.konnect.app.ui.components.segmentedColors
 import android.graphics.BitmapFactory
 import android.provider.Settings
 import androidx.compose.foundation.Image
@@ -64,27 +71,29 @@ fun NotificationsScreen() {
     val localStatus by app.monitor.status.collectAsStateWithLifecycle()
     val peerName = (state as? LinkState.Connected)?.name ?: "your other device"
 
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        LazyColumn(
-            modifier = Modifier.widthIn(max = 760.dp).fillMaxWidth(),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            item {
-                Column(Modifier.padding(start = 4.dp, top = 8.dp, bottom = 8.dp)) {
-                    Text("Notifications", style = MaterialTheme.typography.displaySmall)
-                    Text(
-                        "From $peerName",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+    ScreenScaffold(
+        title = "Notifications",
+        subtitle = if (items.isEmpty()) "From $peerName" else "${items.size} from $peerName",
+        actions = {
+            if (items.isNotEmpty()) {
+                IconButton(onClick = { items.forEach { app.connection.dismissRemoteNotification(it.key) } }) {
+                    Icon(Icons.Rounded.ClearAll, contentDescription = "Clear all")
                 }
             }
+        },
+    ) { padding ->
+    Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
+        LazyColumn(
+            modifier = Modifier.widthIn(max = 760.dp).fillMaxWidth(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+        ) {
             if (!localStatus.caps.notificationMirror && !NotificationMirrorService.isEnabled(context)) {
                 item {
                     Card(
                         shape = MaterialTheme.shapes.extraLarge,
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+                        modifier = Modifier.padding(bottom = 12.dp),
                     ) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("Share this device's notifications", style = MaterialTheme.typography.titleMedium)
@@ -125,23 +134,17 @@ fun NotificationsScreen() {
                     }
                 }
             } else {
-                item {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        TextButton(onClick = {
-                            items.forEach { app.connection.dismissRemoteNotification(it.key) }
-                        }) { Text("Clear all") }
-                    }
-                }
-                items(items, key = { it.key }) { n ->
-                    NotificationRow(n, Modifier.animateItem())
+                itemsIndexed(items, key = { _, n -> n.key }) { i, n ->
+                    NotificationRow(n, ListItemDefaults.segmentedShapes(i, items.size), Modifier.animateItem())
                 }
             }
         }
     }
+    }
 }
 
 @Composable
-private fun NotificationRow(n: MirroredNotification, modifier: Modifier = Modifier) {
+private fun NotificationRow(n: MirroredNotification, shapes: ListItemShapes, modifier: Modifier = Modifier) {
     val app = KonnectApp.instance
     val dismissState = rememberSwipeToDismissBoxState()
     SwipeToDismissBox(
@@ -150,37 +153,30 @@ private fun NotificationRow(n: MirroredNotification, modifier: Modifier = Modifi
         onDismiss = { app.connection.dismissRemoteNotification(n.key) },
         modifier = modifier,
     ) {
-        Card(
-            shape = MaterialTheme.shapes.large,
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.Top) {
-                val icon = remember(n.iconPng) {
-                    n.iconPng?.let { runCatching { it.unb64() }.getOrNull() }
-                        ?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }
-                }
+        val icon = remember(n.iconPng) {
+            n.iconPng?.let { runCatching { it.unb64() }.getOrNull() }
+                ?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }
+        }
+        SegmentedListItem(
+            colors = segmentedColors(),
+            shapes = shapes,
+            verticalAlignment = Alignment.Top,
+            leadingContent = {
                 if (icon != null) {
-                    Image(icon, null, Modifier.size(40.dp).clip(CircleShape))
+                    Image(icon, null, Modifier.size(40.dp).clip(MaterialShapes.Cookie6Sided.toShape()))
                 } else {
-                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(40.dp)) {}
+                    Surface(shape = MaterialShapes.Cookie6Sided.toShape(), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(40.dp)) {}
                 }
-                Spacer(Modifier.size(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        "${n.appName} · ${DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(n.time))}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    if (n.title.isNotBlank()) Text(n.title, style = MaterialTheme.typography.titleSmall)
-                    if (n.text.isNotBlank()) {
-                        Text(n.text, style = MaterialTheme.typography.bodyMedium, maxLines = 5, overflow = TextOverflow.Ellipsis)
-                    }
-                }
+            },
+            overlineContent = { Text("${n.appName} · ${DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(n.time))}") },
+            supportingContent = if (n.text.isNotBlank()) {
+                { Text(n.text, maxLines = 5, overflow = TextOverflow.Ellipsis) }
+            } else null,
+            trailingContent = {
                 IconButton(onClick = { app.connection.dismissRemoteNotification(n.key) }) {
                     Icon(Icons.Rounded.Close, contentDescription = "Dismiss")
                 }
-            }
-        }
+            },
+        ) { Text(n.title.ifBlank { n.appName }, style = MaterialTheme.typography.titleSmall) }
     }
 }

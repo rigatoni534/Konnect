@@ -186,6 +186,7 @@ class Updater(private val context: Context, private val prefs: Prefs) {
             return
         }
         _state.value = State.Installing
+        KonnectApp.instance.connection.postMessage("Konnect will close to finish updating, then you can reopen it")
         runCatching {
             val installer = context.packageManager.packageInstaller
             val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {

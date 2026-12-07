@@ -141,6 +141,17 @@
             android:taskAffinity="com.konnect.app.camera"
             android:theme="@style/Theme.Konnect" />
 
+        <activity
+            android:name=".ui.widget.WidgetConfigActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:taskAffinity="com.konnect.app.widgetconfig"
+            android:theme="@style/Theme.Konnect">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
         <receiver
             android:name=".ui.widget.KonnectWidgetReceiver"
             android:exported="true"

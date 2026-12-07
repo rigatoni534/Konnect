@@ -32,6 +32,8 @@ class KonnectService : LifecycleService() {
                 delay(3_000)
             }
         }
+        // Widgets can show this device too.
+        lifecycleScope.launch { app.monitor.status.collect { widgetRefresh.tryEmit(Unit) } }
         lifecycleScope.launch {
             combine(app.connection.state, app.connection.remoteStatus) { s, st -> s to st }.collect { (s, st) ->
                 val (title, text) = when (s) {

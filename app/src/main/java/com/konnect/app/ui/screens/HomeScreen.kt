@@ -1,6 +1,21 @@
 package com.konnect.app.ui.screens
 
 import android.content.ClipboardManager
+import android.content.Intent
+import androidx.activity.compose.BackHandler
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.SettingsRemote
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FloatingActionButtonMenu
+import androidx.compose.material3.FloatingActionButtonMenuItem
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.ToggleFloatingActionButton
+import androidx.compose.material3.ToggleFloatingActionButtonDefaults.animateIcon
+import androidx.compose.runtime.derivedStateOf
+import com.konnect.app.ui.components.ScreenScaffold
 import android.media.AudioManager
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
@@ -104,51 +119,88 @@ fun HomeScreen(onOpenSettings: () -> Unit) {
     val paired by app.prefs.paired.collectAsStateWithLifecycle()
     var showPairing by rememberSaveable { mutableStateOf(false) }
 
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        Column(
-            Modifier
-                .widthIn(max = 760.dp)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Header(state)
-            when (val s = state) {
-                is LinkState.Connected -> ConnectedContent(s)
-                is LinkState.Connecting -> SearchingCard("Connecting to ${s.target}…", null)
-                else -> {
-                    if (paired.isEmpty() || showPairing) {
-                        PairSection()
-                    } else {
-                        SearchingCard(
-                            "Looking for ${paired.joinToString { it.name }}…",
-                            "Keep Konnect installed on both devices, on the same Wi-Fi or with Bluetooth on.",
-                        )
-                        OutlinedButton(onClick = { showPairing = true }, modifier = Modifier.fillMaxWidth()) {
-                            Text("Pair or connect manually")
+    ScreenScaffold(
+        title = "Konnect",
+        subtitle = when (val s = state) {
+            is LinkState.Connected -> "Linked with ${s.name}"
+            is LinkState.Pairing -> "Pairing…"
+            is LinkState.Connecting -> "Connecting…"
+            LinkState.Idle -> "Your Chromebook and phone, together"
+        },
+        floatingActionButton = { (state as? LinkState.Connected)?.let { QuickActionsMenu(it) } },
+    ) { padding ->
+        Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
+            Column(
+                Modifier
+                    .widthIn(max = 760.dp)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                when (val s = state) {
+                    is LinkState.Connected -> ConnectedContent(s)
+                    is LinkState.Connecting -> SearchingCard("Connecting to ${s.target}…", null)
+                    else -> {
+                        if (paired.isEmpty() || showPairing) {
+                            PairSection()
+                        } else {
+                            SearchingCard(
+                                "Looking for ${paired.joinToString { it.name }}…",
+                                "Keep Konnect installed on both devices, on the same Wi-Fi or with Bluetooth on.",
+                            )
+                            OutlinedButton(onClick = { showPairing = true }, modifier = Modifier.fillMaxWidth()) {
+                                Text("Pair or connect manually")
+                            }
                         }
                     }
                 }
+                // Room for the floating action button menu.
+                Spacer(Modifier.size(96.dp))
             }
-            Spacer(Modifier.size(24.dp))
         }
     }
 }
 
+/** Expressive FAB menu with the most common one-tap actions. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun Header(state: LinkState) {
-    Column(Modifier.padding(top = 8.dp, start = 4.dp)) {
-        Text("Konnect", style = MaterialTheme.typography.displaySmall)
-        Text(
-            when (state) {
-                is LinkState.Connected -> "Linked with ${state.name}"
-                is LinkState.Pairing -> "Pairing…"
-                is LinkState.Connecting -> "Connecting…"
-                LinkState.Idle -> "Your Chromebook and phone, together"
+private fun QuickActionsMenu(link: LinkState.Connected) {
+    val app = KonnectApp.instance
+    val context = LocalContext.current
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    BackHandler(expanded) { expanded = false }
+    FloatingActionButtonMenu(
+        expanded = expanded,
+        button = {
+            ToggleFloatingActionButton(checked = expanded, onCheckedChange = { expanded = it }) {
+                val icon by remember { derivedStateOf { if (checkedProgress > 0.5f) Icons.Rounded.Close else Icons.Rounded.Bolt } }
+                Icon(icon, contentDescription = if (expanded) "Close quick actions" else "Quick actions", modifier = Modifier.animateIcon({ checkedProgress }))
+            }
+        },
+    ) {
+        FloatingActionButtonMenuItem(
+            onClick = {
+                expanded = false
+                context.startActivity(Intent(context, com.konnect.app.clip.SendClipboardActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             },
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            icon = { Icon(Icons.Rounded.ContentPaste, null) },
+            text = { Text("Send clipboard") },
+        )
+        FloatingActionButtonMenuItem(
+            onClick = { expanded = false; app.connection.sendCommand(Action.FIND_DEVICE) },
+            icon = { Icon(Icons.Rounded.NotificationsActive, null) },
+            text = { Text("Ring ${link.name}") },
+        )
+        FloatingActionButtonMenuItem(
+            onClick = { expanded = false; com.konnect.app.ui.MainActivity.navRequests.value = "remote" },
+            icon = { Icon(Icons.Rounded.SettingsRemote, null) },
+            text = { Text("Remote control") },
+        )
+        FloatingActionButtonMenuItem(
+            onClick = { expanded = false; app.connection.disconnect() },
+            icon = { Icon(Icons.Rounded.LinkOff, null) },
+            text = { Text("Disconnect") },
         )
     }
 }
@@ -512,29 +564,29 @@ private fun MediaCard(status: DeviceStatus, run: (Action, Float?) -> Unit) {
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Media", style = MaterialTheme.typography.titleMedium)
-            // Expressive button group: the pressed button widens and its neighbours make room.
-            ButtonGroup(
-                overflowIndicator = { menuState -> ButtonGroupDefaults.OverflowIndicator(menuState) },
-                modifier = Modifier.fillMaxWidth(),
+            // Expressive icon buttons: their shape morphs when pressed; play/pause is the wide one.
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                clickableItem(
+                val side = IconButtonDefaults.mediumContainerSize()
+                val wide = IconButtonDefaults.mediumContainerSize(IconButtonDefaults.IconButtonWidthOption.Wide)
+                FilledTonalIconButton(
                     onClick = { run(Action.MEDIA_PREVIOUS, null) },
-                    label = "Prev",
-                    icon = { Icon(Icons.Rounded.SkipPrevious, null) },
-                    weight = 1f,
-                )
-                clickableItem(
+                    shapes = IconButtonDefaults.shapes(),
+                    modifier = Modifier.size(side),
+                ) { Icon(Icons.Rounded.SkipPrevious, "Previous") }
+                FilledIconButton(
                     onClick = { run(Action.MEDIA_PLAY_PAUSE, null) },
-                    label = "Play / pause",
-                    icon = { Icon(Icons.Rounded.Pause, null) },
-                    weight = 1.5f,
-                )
-                clickableItem(
+                    shapes = IconButtonDefaults.shapes(),
+                    modifier = Modifier.size(wide),
+                ) { Icon(Icons.Rounded.PlayArrow, "Play or pause", Modifier.size(28.dp)) }
+                FilledTonalIconButton(
                     onClick = { run(Action.MEDIA_NEXT, null) },
-                    label = "Next",
-                    icon = { Icon(Icons.Rounded.SkipNext, null) },
-                    weight = 1f,
-                )
+                    shapes = IconButtonDefaults.shapes(),
+                    modifier = Modifier.size(side),
+                ) { Icon(Icons.Rounded.SkipNext, "Next") }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.AutoMirrored.Rounded.VolumeUp, contentDescription = "Media volume")

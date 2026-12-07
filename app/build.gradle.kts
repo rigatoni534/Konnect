@@ -15,8 +15,8 @@ android {
         // Chromebooks run Android 11 (ARC R) or Android 13 (ARCVM T); phones up to Android 15+.
         minSdk = 30
         targetSdk = 36
-        versionCode = 3
-        versionName = "2.0.1"
+        versionCode = 4
+        versionName = "3.0.0"
     }
 
     // One fixed key for every build so installed copies can update in place (the auto-updater

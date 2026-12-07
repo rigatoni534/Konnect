@@ -1,6 +1,6 @@
 # Konnect
 
-Links a **Chromebook** and an **Android phone** (built for Android 15). It shares the clipboard, mirrors notifications in both directions, shows battery and status, and gives you quick controls for either device. It runs over **Wi-Fi** (local network, found automatically) or **Bluetooth**, with nothing going through the cloud. The UI uses **Material 3 Expressive** (`MaterialExpressiveTheme`, the expressive motion scheme, shape morphing, wavy progress, loading indicator, button groups, the short navigation bar and wide navigation rail).
+Links a **Chromebook** and an **Android phone** (built for Android 15). It shares the clipboard, mirrors notifications in both directions, shows battery and status, and gives you quick controls for either device. It runs over **Wi-Fi** (local network, found automatically) or **Bluetooth**, with nothing going through the cloud. The UI uses **Material 3 Expressive** (`MaterialExpressiveTheme`, the expressive motion scheme, large flexible top app bars, segmented list items, the FAB menu, floating toolbars, shape morphing, wavy progress, loading indicator, button groups, the short navigation bar and the expandable wide navigation rail).
 
 One Android app runs on both devices: Chromebooks run Android apps from the Play Store or by sideloading.
 
@@ -12,6 +12,10 @@ One Android app runs on both devices: Chromebooks run Android apps from the Play
 |---|---|---|
 | ![](docs/screenshots/05_adb_controls.png) | ![](docs/screenshots/06_remote.png) | ![](docs/screenshots/07_settings.png) |
 
+| Notifications | Widget settings | Widget sizes |
+|---|---|---|
+| ![](docs/screenshots/09_notifications.png) | ![](docs/screenshots/08_widget_settings.png) | ![](docs/screenshots/10_widgets.png) |
+
 ## Features
 
 | | |
@@ -20,11 +24,12 @@ One Android app runs on both devices: Chromebooks run Android apps from the Play
 | **Notification sharing** | Notifications from each device show up on the other, both in the shade and in the app. Dismissing one on either device dismisses it on both. |
 | **Battery & status** | Battery %, charging state, temperature, network, Wi-Fi/Bluetooth/DND state and volume, updated live. |
 | **Quick controls (either device)** | Wi-Fi, Bluetooth, Do Not Disturb, flashlight, ringer mode, media play/pause/next/previous, media volume, find my device (rings 30 s even on silent), internet panel. |
-| **Wireless ADB (new in 2.0)** | Konnect pairs with the phone's own *Wireless debugging* service (from a notification, no computer needed). With ADB it switches Wi-Fi, Bluetooth, mobile data, airplane mode, location and brightness directly, and can lock or wake the screen. You can also connect one device's ADB straight to the other (`adb pair` / `adb connect`). |
-| **Remote (new in 2.0)** | **Screen:** watch and control the other device (tap, long-press, swipe, Back/Home/Recents, typing). **Camera:** live view of the other device's camera; take full-resolution photos that are saved to *Pictures/Konnect*. **Terminal:** run shell commands on this device, on the other one through Konnect, or over direct ADB. Each feature needs consent on the device being controlled ("Allow once" for 15 min, or "Always allow" in Settings → Remote access). |
-| **Device watch (new in 2.0)** | Alerts when the other device's battery is low (15%) or full, and when it drops out of range unexpectedly (left behind). |
-| **Widget & notifications (new in 2.0)** | A Material 3 Expressive home-screen widget with a wavy battery ring, plus Send clipboard / Find buttons when it's wide enough. The ongoing notification shows the other device's battery as a live progress notification (Android 16 progress style), with Send clipboard and Find device buttons. |
-| **Auto-update (new in 2.0)** | Checks GitHub Releases about twice a day (and when you open the app), downloads the APK for your build, and installs it with one tap. |
+| **Wireless ADB** | Konnect pairs with the phone's own *Wireless debugging* service (from a notification, no computer needed). With ADB it switches Wi-Fi, Bluetooth, mobile data, airplane mode, location and brightness directly, and can lock or wake the screen. You can also connect one device's ADB straight to the other (`adb pair` / `adb connect`). |
+| **Remote** | **Screen:** watch and control the other device (tap, long-press, swipe, Back/Home/Recents, typing). **Camera:** live view of the other device's camera; take full-resolution photos that are saved to *Pictures/Konnect*. **Terminal:** run shell commands on this device, on the other one through Konnect, or over direct ADB. Each feature needs consent on the device being controlled ("Allow once" for 15 min, or "Always allow" in Settings → Remote access). |
+| **Device watch** | Alerts when the other device's battery is low (15%) or full, and when it drops out of range unexpectedly (left behind). |
+| **Widget (new in 3.0)** | A Material 3 Expressive home-screen widget that resizes from a single cell (just the battery ring) up to a full panel. The bigger it is, the more it shows: name and status, then quick buttons, then a second row of buttons and extra details. Each widget has its own settings (tap its gear, or long-press → *Widget settings*): which device (other, this one, or both), which details (name, status, network, temperature), which buttons and in what order (Send clipboard, Find, Wi-Fi, Bluetooth, DND, flashlight, ringer, play/pause, next track, mobile data, lock screen), and a Tinted, Vibrant or See-through style. Toggle buttons are filled when they're on. |
+| **Notifications** | The ongoing notification shows the other device's battery as a live progress notification (Android 16 progress style), with Send clipboard and Find device buttons. |
+| **Auto-update** | Checks GitHub Releases about twice a day (and when you open the app), downloads the APK for your build, and installs it with one tap. Android closes Konnect while it updates; a notification says when the new version is ready to open. |
 | **Transports** | Wi-Fi (TCP + mDNS discovery, or a manual IP) with automatic fallback to Bluetooth RFCOMM. Reconnects automatically. |
 | **Security** | ECDH P-256 key exchange, then a 6-digit code you compare on both screens (like Bluetooth pairing), then AES-256-GCM on every message. |
 
@@ -76,7 +81,7 @@ Tests (pairing/crypto unit tests plus Robolectric screenshot tests):
 * **Wireless ADB on yourself is phone-only.** Android apps on a Chromebook can't reach ChromeOS's own ADB, so on the Chromebook the Remote features that need ADB (screen control, terminal on the Chromebook) aren't available. The Chromebook can still control the phone, and the Chromebook's camera can still be shared.
 * **Wireless debugging needs Wi-Fi** and Android turns it off when Wi-Fi changes or after a reboot on some phones. Konnect reconnects automatically when it can. Setup: *Developer options → Wireless debugging → Pair device with pairing code*, then enter the code in Konnect's notification.
 * **Remote camera** opens a small camera screen on the shared device. Android blocks starting the camera from the background, so this works when Konnect is open there, when it can "Display over other apps", or when ADB is set up. Otherwise a notification asks you to tap to start.
-* **Both devices must run Konnect 2.0** (protocol 2). Konnect tells you to update if one is older.
+* **Both devices must run Konnect 2.0 or newer** (protocol 2). Konnect 3.0 works with 2.x. Konnect tells you to update if one is older.
 * A foreground "Konnect" notification stays visible while the link is kept alive. Android requires it for background connections.
 
 ## Code map

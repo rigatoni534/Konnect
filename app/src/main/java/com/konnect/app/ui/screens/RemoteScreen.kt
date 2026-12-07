@@ -1,5 +1,21 @@
 package com.konnect.app.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.material.icons.automirrored.rounded.VolumeDown
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.Keyboard
+import androidx.compose.material.icons.rounded.KeyboardHide
+import androidx.compose.material3.FloatingToolbarDefaults
+import androidx.compose.material3.HorizontalFloatingToolbar
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.TopAppBar
+import androidx.compose.ui.graphics.graphicsLayer
+import com.konnect.app.ui.components.ScreenScaffold
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -38,8 +54,6 @@ import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.ScreenShare
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Videocam
-import androidx.compose.material.icons.rounded.VolumeDown
-import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.CropSquare
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
@@ -121,29 +135,24 @@ private fun RemoteHome(open: (RemoteView) -> Unit) {
     val state by app.connection.state.collectAsStateWithLifecycle()
     val remote by app.connection.remoteStatus.collectAsStateWithLifecycle()
     val peer = (state as? LinkState.Connected)?.name
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    ScreenScaffold("Remote", peer?.let { "Control $it" } ?: "Connect a device to use remote features") { padding ->
+    Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
         Column(
-            Modifier.widthIn(max = 760.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+            Modifier.widthIn(max = 760.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Column(Modifier.padding(start = 4.dp, top = 8.dp)) {
-                Text("Remote", style = MaterialTheme.typography.displaySmall)
-                Text(
-                    peer?.let { "Control $it" } ?: "Connect a device to use remote features",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
 
             val peerAdb = remote?.adbConnected == true
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 FeatureCard(
                     Icons.Rounded.ScreenShare, "Screen", if (peerAdb) "View & control" else "Needs ADB on ${peer ?: "it"}",
                     MaterialShapes.Cookie9Sided, enabled = peer != null, modifier = Modifier.weight(1f),
+                    tone = Tone.PRIMARY,
                 ) { open(RemoteView.SCREEN) }
                 FeatureCard(
                     Icons.Rounded.Videocam, "Camera", if (remote?.caps?.camera == false) "No camera" else "Live view & photos",
                     MaterialShapes.Sunny, enabled = peer != null, modifier = Modifier.weight(1f),
+                    tone = Tone.TERTIARY,
                 ) { open(RemoteView.CAMERA) }
             }
             FeatureCard(
@@ -162,8 +171,12 @@ private fun RemoteHome(open: (RemoteView) -> Unit) {
             Spacer(Modifier.size(24.dp))
         }
     }
+    }
 }
 
+private enum class Tone { PRIMARY, SECONDARY, TERTIARY }
+
+/** A big expressive card: its corners tighten while pressed and its icon shape spins a little. */
 @Composable
 private fun FeatureCard(
     icon: ImageVector,
@@ -172,22 +185,34 @@ private fun FeatureCard(
     shape: androidx.graphics.shapes.RoundedPolygon,
     enabled: Boolean,
     modifier: Modifier = Modifier,
+    tone: Tone = Tone.SECONDARY,
     onClick: () -> Unit,
 ) {
+    val scheme = MaterialTheme.colorScheme
+    val (container, content, badge, onBadge) = when (tone) {
+        Tone.PRIMARY -> listOf(scheme.primaryContainer, scheme.onPrimaryContainer, scheme.primary, scheme.onPrimary)
+        Tone.TERTIARY -> listOf(scheme.tertiaryContainer, scheme.onTertiaryContainer, scheme.tertiary, scheme.onTertiary)
+        Tone.SECONDARY -> listOf(scheme.secondaryContainer, scheme.onSecondaryContainer, scheme.secondary, scheme.onSecondary)
+    }
+    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val corner by animateDpAsState(if (pressed) 16.dp else 32.dp, MaterialTheme.motionScheme.fastSpatialSpec(), label = "corner")
+    val spin by animateFloatAsState(if (pressed) 30f else 0f, MaterialTheme.motionScheme.defaultSpatialSpec(), label = "spin")
     Card(
         onClick = onClick,
         enabled = enabled,
-        shape = MaterialTheme.shapes.extraLarge,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+        shape = RoundedCornerShape(corner),
+        colors = CardDefaults.cardColors(containerColor = container, contentColor = content),
+        interactionSource = interaction,
         modifier = modifier,
     ) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Surface(shape = shape.toShape(), color = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(52.dp)) {
+            Surface(shape = shape.toShape(), color = badge, modifier = Modifier.size(52.dp).graphicsLayer { rotationZ = spin }) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(icon, null, tint = MaterialTheme.colorScheme.onSecondary)
+                    Icon(icon, null, tint = onBadge, modifier = Modifier.graphicsLayer { rotationZ = -spin })
                 }
             }
-            Text(title, style = MaterialTheme.typography.titleLarge)
+            Text(title, style = MaterialTheme.typography.titleLargeEmphasized)
             Text(subtitle, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
@@ -383,6 +408,7 @@ private fun ScreenViewer(close: () -> Unit) {
     val state by app.connection.state.collectAsStateWithLifecycle()
     val peer = (state as? LinkState.Connected)?.name ?: "the other device"
     var text by rememberSaveable { mutableStateOf("") }
+    var keyboard by rememberSaveable { mutableStateOf(false) }
 
     androidx.compose.runtime.DisposableEffect(Unit) {
         viewer.startScreen()
@@ -436,30 +462,38 @@ private fun ScreenViewer(close: () -> Unit) {
                 )
             }
         }
-        // Expressive button group for navigation keys.
-        ButtonGroup(
-            overflowIndicator = { ButtonGroupDefaults.OverflowIndicator(it) },
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            clickableItem({ key("BACK") }, "Back", { Icon(Icons.AutoMirrored.Rounded.ArrowBack, null) }, weight = 1f)
-            clickableItem({ key("HOME") }, "Home", { Icon(Icons.Rounded.Home, null) }, weight = 1f)
-            clickableItem({ key("APP_SWITCH") }, "Recents", { Icon(Icons.Rounded.CropSquare, null) }, weight = 1f)
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            FilledIconButton(onClick = { key("POWER") }) { Icon(Icons.Rounded.PowerSettingsNew, "Power") }
-            FilledIconButton(onClick = { key("VOLUME_DOWN") }) { Icon(Icons.Rounded.VolumeDown, "Volume down") }
-            FilledIconButton(onClick = { key("VOLUME_UP") }) { Icon(Icons.Rounded.VolumeUp, "Volume up") }
-            OutlinedTextField(
-                text, { text = it }, placeholder = { Text("Type on $peer") }, singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                keyboardActions = KeyboardActions(onSend = {
-                    viewer.input(Packet.ScreenInput(ScreenInputType.TEXT, text = text)); text = ""
-                }),
-                modifier = Modifier.weight(1f),
-            )
-            IconButton(onClick = { viewer.input(Packet.ScreenInput(ScreenInputType.TEXT, text = text)); text = "" }) {
-                Icon(Icons.AutoMirrored.Rounded.Send, "Send text")
+        AnimatedVisibility(keyboard) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    text, { text = it }, placeholder = { Text("Type on $peer") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                    keyboardActions = KeyboardActions(onSend = {
+                        viewer.input(Packet.ScreenInput(ScreenInputType.TEXT, text = text)); text = ""
+                    }),
+                    modifier = Modifier.weight(1f),
+                )
+                FilledIconButton(
+                    onClick = { viewer.input(Packet.ScreenInput(ScreenInputType.TEXT, text = text)); text = "" },
+                    shapes = IconButtonDefaults.shapes(),
+                ) { Icon(Icons.AutoMirrored.Rounded.Send, "Send text") }
             }
+        }
+        // Expressive floating toolbar for navigation keys; the FAB opens the keyboard row.
+        HorizontalFloatingToolbar(
+            expanded = true,
+            floatingActionButton = {
+                FloatingToolbarDefaults.VibrantFloatingActionButton(onClick = { keyboard = !keyboard }) {
+                    Icon(if (keyboard) Icons.Rounded.KeyboardHide else Icons.Rounded.Keyboard, "Type text")
+                }
+            },
+            colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors(),
+        ) {
+            IconButton(onClick = { key("BACK") }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
+            IconButton(onClick = { key("HOME") }) { Icon(Icons.Rounded.Home, "Home") }
+            IconButton(onClick = { key("APP_SWITCH") }) { Icon(Icons.Rounded.CropSquare, "Recents") }
+            IconButton(onClick = { key("VOLUME_DOWN") }) { Icon(Icons.AutoMirrored.Rounded.VolumeDown, "Volume down") }
+            IconButton(onClick = { key("VOLUME_UP") }) { Icon(Icons.AutoMirrored.Rounded.VolumeUp, "Volume up") }
+            IconButton(onClick = { key("POWER") }) { Icon(Icons.Rounded.PowerSettingsNew, "Power") }
         }
     }
 }
@@ -506,22 +540,18 @@ private fun CameraViewer(close: () -> Unit) {
                 )
             }
         }
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically,
+        HorizontalFloatingToolbar(
+            expanded = true,
+            floatingActionButton = {
+                FloatingToolbarDefaults.VibrantFloatingActionButton(
+                    onClick = { viewer.takePhoto() },
+                    shape = MaterialShapes.Cookie9Sided.toShape(),
+                ) { Icon(Icons.Rounded.PhotoCamera, "Take photo", Modifier.size(28.dp)) }
+            },
+            colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors(),
         ) {
-            FilledIconButton(onClick = { front = !front; viewer.startCamera(front) }, modifier = Modifier.size(56.dp)) {
-                Icon(Icons.Rounded.Cameraswitch, "Switch camera")
-            }
-            LargeFloatingActionButton(
-                onClick = { viewer.takePhoto() },
-                shape = MaterialShapes.Cookie9Sided.toShape(),
-                containerColor = MaterialTheme.colorScheme.primary,
-            ) { Icon(Icons.Rounded.PhotoCamera, "Take photo", Modifier.size(36.dp)) }
-            FilledIconButton(onClick = { close() }, modifier = Modifier.size(56.dp)) {
-                Icon(Icons.Rounded.Close, "Stop")
-            }
+            IconButton(onClick = { front = !front; viewer.startCamera(front) }) { Icon(Icons.Rounded.Cameraswitch, "Switch camera") }
+            IconButton(onClick = { close() }) { Icon(Icons.Rounded.Close, "Stop") }
         }
         Text(
             "Photos are saved to Pictures/Konnect on this device. $peer shows that its camera is being shared.",
@@ -642,17 +672,31 @@ private fun TerminalView(close: () -> Unit) {
 }
 
 @Composable
-private fun ViewerScaffold(title: String, close: () -> Unit, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        Column(
-            Modifier.widthIn(max = 900.dp).fillMaxSize().padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = close) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
-                Text(title, style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+private fun ViewerScaffold(
+    title: String,
+    close: () -> Unit,
+    bottom: @Composable () -> Unit = {},
+    content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
+) {
+    Scaffold(
+        contentWindowInsets = WindowInsets(0),
+        topBar = {
+            TopAppBar(
+                title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                navigationIcon = { IconButton(onClick = close) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") } },
+                windowInsets = WindowInsets(0),
+            )
+        },
+    ) { padding ->
+        Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
+            Column(
+                Modifier.widthIn(max = 900.dp).fillMaxSize().padding(horizontal = 16.dp).padding(bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                content()
+                bottom()
             }
-            content()
         }
     }
 }

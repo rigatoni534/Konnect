@@ -198,4 +198,17 @@ object Alerts {
             .build()
         Notifications.notify(context, ID_UPDATE, n)
     }
+
+    /** Android stops the app to install an update; this tells you it worked and reopens Konnect. */
+    fun updated(context: Context) {
+        Notifications.cancel(context, ID_UPDATE)
+        val n = base(context)
+            .setContentTitle("Konnect updated to ${com.konnect.app.BuildConfig.VERSION_NAME}")
+            .setContentText("Tap to open. Update your other device too.")
+            .setContentIntent(openApp(context))
+            .setAutoCancel(true)
+            .setTimeoutAfter(10 * 60_000L)
+            .build()
+        Notifications.notify(context, ID_UPDATE, n)
+    }
 }

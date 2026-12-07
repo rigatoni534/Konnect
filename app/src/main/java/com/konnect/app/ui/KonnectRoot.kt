@@ -18,7 +18,15 @@ import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SettingsRemote
+import androidx.compose.material.icons.automirrored.rounded.MenuOpen
+import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material3.Badge
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.WideNavigationRailValue
+import androidx.compose.material3.rememberWideNavigationRailState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -125,14 +133,30 @@ fun KonnectRoot() {
     ) { padding ->
         if (wide) {
             Row(Modifier.fillMaxSize().padding(padding)) {
-                WideNavigationRail {
+                val railState = rememberWideNavigationRailState()
+                val scope = rememberCoroutineScope()
+                val expanded = railState.targetValue == WideNavigationRailValue.Expanded
+                WideNavigationRail(
+                    state = railState,
+                    header = {
+                        IconButton(
+                            onClick = { scope.launch { railState.toggle() } },
+                            modifier = Modifier.padding(start = 24.dp),
+                        ) {
+                            Icon(
+                                if (expanded) Icons.AutoMirrored.Rounded.MenuOpen else Icons.Rounded.Menu,
+                                contentDescription = if (expanded) "Collapse navigation" else "Expand navigation",
+                            )
+                        }
+                    },
+                ) {
                     Tab.entries.forEach { t ->
                         WideNavigationRailItem(
                             selected = tab == t,
                             onClick = { tab = t },
                             icon = { TabIcon(t, tab == t, if (t == Tab.Alerts) notifications.size else 0) },
                             label = { Text(t.label) },
-                            railExpanded = false,
+                            railExpanded = expanded,
                         )
                     }
                 }
