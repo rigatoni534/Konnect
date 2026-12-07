@@ -4,17 +4,27 @@ Links a **Chromebook** and an **Android phone** (built for Android 15). It share
 
 One Android app runs on both devices: Chromebooks run Android apps from the Play Store or by sideloading.
 
-| Phone | Pairing | Chromebook window |
+| Devices | Messages | Conversation |
 |---|---|---|
-| ![](docs/screenshots/02_connected.png) | ![](docs/screenshots/03_pairing_code.png) | ![](docs/screenshots/04_chromebook_wide.png) |
+| ![](docs/screenshots/devices.png) | ![](docs/screenshots/messages.png) | ![](docs/screenshots/conversation.png) |
 
-| Controls with ADB | Remote | Settings |
+| Notifications | Photos | Remote |
 |---|---|---|
-| ![](docs/screenshots/05_adb_controls.png) | ![](docs/screenshots/06_remote.png) | ![](docs/screenshots/07_settings.png) |
+| ![](docs/screenshots/notifications.png) | ![](docs/screenshots/photos.png) | ![](docs/screenshots/remote.png) |
 
-| Notifications | Widget settings | Widget sizes |
+| Settings | Widget settings | Pairing |
 |---|---|---|
-| ![](docs/screenshots/09_notifications.png) | ![](docs/screenshots/08_widget_settings.png) | ![](docs/screenshots/10_widgets.png) |
+| ![](docs/screenshots/settings.png) | ![](docs/screenshots/widget_settings.png) | ![](docs/screenshots/pairing.png) |
+
+**On a Chromebook**
+
+![](docs/screenshots/chromebook.png)
+
+![](docs/screenshots/messages_chromebook.png)
+
+| Now playing | File transfers | Widget sizes |
+|---|---|---|
+| ![](docs/screenshots/now_playing.png) | ![](docs/screenshots/transfers.png) | ![](docs/screenshots/widgets.png) |
 
 ## Features
 
