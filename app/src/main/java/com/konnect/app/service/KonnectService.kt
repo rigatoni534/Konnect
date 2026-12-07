@@ -10,6 +10,9 @@ import androidx.lifecycle.lifecycleScope
 import com.konnect.app.KonnectApp
 import com.konnect.app.core.LinkState
 import com.konnect.app.core.TransportKind
+import com.konnect.app.ui.widget.KonnectWidget
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
@@ -21,6 +24,14 @@ class KonnectService : LifecycleService() {
         val app = KonnectApp.instance
         startInForeground("Konnect", "Waiting for your other device…")
         app.connection.start()
+        app.adb.autoConnect()
+        // Keep the home-screen widget in sync (at most every 3 seconds).
+        lifecycleScope.launch {
+            widgetRefresh.collect {
+                KonnectWidget.refresh(this@KonnectService)
+                delay(3_000)
+            }
+        }
         lifecycleScope.launch {
             combine(app.connection.state, app.connection.remoteStatus) { s, st -> s to st }.collect { (s, st) ->
                 val (title, text) = when (s) {
@@ -36,10 +47,20 @@ class KonnectService : LifecycleService() {
                     LinkState.Idle -> "Konnect" to
                         if (app.prefs.paired.value.isEmpty()) "Ready to pair" else "Looking for your devices…"
                 }
-                Notifications.notify(this@KonnectService, Notifications.ID_SERVICE, Notifications.serviceNotification(this@KonnectService, title, text))
+                Notifications.notify(
+                    this@KonnectService, Notifications.ID_SERVICE,
+                    Notifications.serviceNotification(
+                        this@KonnectService, title, text,
+                        battery = st?.batteryPercent, charging = st?.charging == true,
+                        connected = s is LinkState.Connected,
+                    ),
+                )
+                widgetRefresh.tryEmit(Unit)
             }
         }
     }
+
+    private val widgetRefresh = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
     private fun startInForeground(title: String, text: String) {
         val n = Notifications.serviceNotification(this, title, text)

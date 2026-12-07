@@ -51,6 +51,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material.icons.rounded.SignalCellularAlt
+import androidx.compose.material.icons.rounded.SignalCellularOff
+import androidx.compose.material.icons.rounded.AirplanemodeActive
+import androidx.compose.material.icons.rounded.AirplanemodeInactive
+import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.LocationOff
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.BrightnessMedium
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -377,6 +385,54 @@ private fun ControlsGrid(
                 },
             )
         }
+        if (status.adbConnected) {
+            if (caps.telephony) add { m ->
+                ControlTile(
+                    icon = if (status.mobileDataOn) Icons.Rounded.SignalCellularAlt else Icons.Rounded.SignalCellularOff,
+                    label = "Mobile data",
+                    sublabel = if (status.mobileDataOn) "On" else "Off",
+                    checked = status.mobileDataOn,
+                    modifier = m,
+                    onClick = { run(Action.MOBILE_DATA_SET, if (status.mobileDataOn) 0f else 1f) },
+                )
+            }
+            add { m ->
+                ControlTile(
+                    icon = if (status.airplaneOn) Icons.Rounded.AirplanemodeActive else Icons.Rounded.AirplanemodeInactive,
+                    label = "Airplane mode",
+                    sublabel = if (status.airplaneOn) "On" else "Off",
+                    checked = status.airplaneOn,
+                    modifier = m,
+                    onClick = {
+                        val turnOn = !status.airplaneOn
+                        val action = { run(Action.AIRPLANE_SET, if (turnOn) 1f else 0f) }
+                        if (isRemote && turnOn) {
+                            confirm = "Airplane mode turns off the radios on $targetName and will drop this connection." to action
+                        } else action()
+                    },
+                )
+            }
+            add { m ->
+                ControlTile(
+                    icon = if (status.locationOn) Icons.Rounded.LocationOn else Icons.Rounded.LocationOff,
+                    label = "Location",
+                    sublabel = if (status.locationOn) "On" else "Off",
+                    checked = status.locationOn,
+                    modifier = m,
+                    onClick = { run(Action.LOCATION_SET, if (status.locationOn) 0f else 1f) },
+                )
+            }
+            add { m ->
+                ControlTile(
+                    icon = Icons.Rounded.Lock,
+                    label = "Lock screen",
+                    sublabel = "Turn the screen off",
+                    checked = false,
+                    modifier = m,
+                    onClick = { run(Action.LOCK_SCREEN, null) },
+                )
+            }
+        }
         if (!caps.directWifi) add { m ->
             ControlTile(
                 icon = Icons.Rounded.SettingsEthernet,
@@ -396,10 +452,14 @@ private fun ControlsGrid(
                 repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
+        if (status.adbConnected && status.brightness >= 0f) {
+            BrightnessRow(status.brightness) { run(Action.BRIGHTNESS_SET, it) }
+        }
         if (!caps.directWifi) {
             Text(
                 "Android doesn't let apps switch Wi-Fi or Bluetooth directly, so Konnect opens the " +
-                    "system toggle on $targetName. Install the \"direct\" build for one-tap switching.",
+                    "system toggle on $targetName. For one-tap switching, set up wireless ADB on " +
+                    "$targetName in the Remote tab, or install the \"direct\" build.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 4.dp),
@@ -417,6 +477,27 @@ private fun ControlsGrid(
             },
             dismissButton = { TextButton(onClick = { confirm = null }) { Text("Cancel") } },
         )
+    }
+}
+
+@Composable
+private fun BrightnessRow(current: Float, onSet: (Float) -> Unit) {
+    var value by remember(current) { mutableFloatStateOf(current) }
+    Card(
+        shape = MaterialTheme.shapes.extraLarge,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.BrightnessMedium, contentDescription = "Screen brightness")
+            Slider(
+                value = value,
+                onValueChange = { value = it },
+                onValueChangeFinished = { onSet(value) },
+                modifier = Modifier.weight(1f).padding(start = 12.dp),
+            )
+            Text("${(value * 100).roundToInt()}%", modifier = Modifier.padding(start = 8.dp))
+        }
     }
 }
 
@@ -438,7 +519,7 @@ private fun MediaCard(status: DeviceStatus, run: (Action, Float?) -> Unit) {
             ) {
                 clickableItem(
                     onClick = { run(Action.MEDIA_PREVIOUS, null) },
-                    label = "Previous",
+                    label = "Prev",
                     icon = { Icon(Icons.Rounded.SkipPrevious, null) },
                     weight = 1f,
                 )

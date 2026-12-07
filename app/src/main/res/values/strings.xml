@@ -2,4 +2,5 @@
     <string name="app_name">Konnect</string>
     <string name="share_target_label">Send to Konnect</string>
     <string name="tile_clipboard">Send clipboard</string>
+    <string name="widget_description">Battery, connection and quick actions for your other device</string>
 </resources>

@@ -15,9 +15,27 @@ android {
         // Chromebooks run Android 11 (ARC R) or Android 13 (ARCVM T); phones up to Android 15+.
         minSdk = 30
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "2.0.0"
     }
+
+    // One fixed key for every build so installed copies can update in place (the auto-updater
+    // depends on this). The key is NOT in git: put it at signing/konnect.keystore (ignored) or
+    // point KONNECT_KEYSTORE at it. Passwords/alias come from KONNECT_KEYSTORE_PASSWORD,
+    // KONNECT_KEY_ALIAS and KONNECT_KEY_PASSWORD (defaults match the key that signed Beta 1).
+    // Without the key, builds fall back to the local debug key and won't update over releases.
+    fun cfg(name: String, default: String) =
+        providers.gradleProperty(name).orElse(providers.environmentVariable(name)).getOrElse(default)
+    val releaseKey = rootProject.file(cfg("KONNECT_KEYSTORE", "signing/konnect.keystore"))
+    signingConfigs {
+        if (releaseKey.exists()) create("konnect") {
+            storeFile = releaseKey
+            storePassword = cfg("KONNECT_KEYSTORE_PASSWORD", "android")
+            keyAlias = cfg("KONNECT_KEY_ALIAS", "androiddebugkey")
+            keyPassword = cfg("KONNECT_KEY_PASSWORD", "android")
+        }
+    }
+    val konnectSigning = signingConfigs.findByName("konnect") ?: signingConfigs.getByName("debug")
 
     flavorDimensions += "control"
     productFlavors {
@@ -40,12 +58,13 @@ android {
     }
 
     buildTypes {
+        debug {
+            signingConfig = konnectSigning
+        }
         release {
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // Signed with the debug key so `assembleRelease` produces an installable APK.
-            // Replace with your own signing config before distributing.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = konnectSigning
         }
     }
 
@@ -88,6 +107,15 @@ dependencies {
     implementation(libs.compose.material.icons)
     implementation(libs.graphics.shapes)
     implementation(libs.kotlinx.serialization.json)
+    implementation(libs.libadb)
+    implementation(libs.bouncycastle.pkix)
+    implementation(libs.camera.core)
+    implementation(libs.camera.camera2)
+    implementation(libs.camera.lifecycle)
+    implementation(libs.camera.view)
+    implementation(libs.glance.appwidget)
+    implementation(libs.glance.material3)
+    implementation(libs.work.runtime)
     debugImplementation(libs.compose.ui.tooling)
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)

@@ -16,11 +16,13 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.wifi.WifiManager
+import android.location.LocationManager
 import android.os.BatteryManager
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import androidx.core.content.ContextCompat
+import com.konnect.app.KonnectApp
 import com.konnect.app.core.Capabilities
 import com.konnect.app.core.DeviceKind
 import com.konnect.app.core.DeviceStatus
@@ -94,9 +96,12 @@ class DeviceMonitor(private val context: Context, private val prefs: Prefs) {
             addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
             addAction(AudioManager.RINGER_MODE_CHANGED_ACTION)
             addAction(NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED)
+            addAction(Intent.ACTION_AIRPLANE_MODE_CHANGED)
+            addAction(LocationManager.MODE_CHANGED_ACTION)
         }
         ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_EXPORTED)
         context.contentResolver.registerContentObserver(Settings.System.CONTENT_URI, true, volumeObserver)
+        context.contentResolver.registerContentObserver(Settings.Global.getUriFor("mobile_data"), false, volumeObserver)
         runCatching { cm.registerDefaultNetworkCallback(networkCallback) }
         runCatching { camera?.registerTorchCallback(torchCallback, main) }
         main.post(ticker)
@@ -143,6 +148,11 @@ class DeviceMonitor(private val context: Context, private val prefs: Prefs) {
 
         val target = context.applicationInfo.targetSdkVersion
         val pm = context.packageManager
+        val cr = context.contentResolver
+        val adb = KonnectApp.instance.adb
+        val brightness = runCatching { Settings.System.getInt(cr, Settings.System.SCREEN_BRIGHTNESS) / 255f }
+            .getOrDefault(-1f).coerceAtMost(1f)
+        val location = runCatching { context.getSystemService(LocationManager::class.java).isLocationEnabled }.getOrDefault(false)
         return DeviceStatus(
             name = prefs.deviceName.value,
             kind = prefs.kind,
@@ -159,13 +169,21 @@ class DeviceMonitor(private val context: Context, private val prefs: Prefs) {
             ringerMode = audio.ringerMode,
             mediaVolume = vol,
             torchOn = torchOn,
+            mobileDataOn = Settings.Global.getInt(cr, "mobile_data", 0) == 1,
+            airplaneOn = Settings.Global.getInt(cr, Settings.Global.AIRPLANE_MODE_ON, 0) == 1,
+            locationOn = location,
+            brightness = brightness,
+            adbConnected = adb.selfConnected,
             caps = Capabilities(
                 torch = torchCameraId != null,
                 ringer = prefs.kind != DeviceKind.CHROMEBOOK && pm.hasSystemFeature(PackageManager.FEATURE_TELEPHONY),
-                directWifi = target < 29,
-                directBluetooth = target < 33 && bt != null,
+                directWifi = target < 29 || adb.selfConnected,
+                directBluetooth = (target < 33 || adb.selfConnected) && bt != null,
                 dnd = nm.isNotificationPolicyAccessGranted || NotificationMirrorService.isConnected,
                 notificationMirror = NotificationMirrorService.isEnabled(context),
+                telephony = pm.hasSystemFeature(PackageManager.FEATURE_TELEPHONY),
+                camera = pm.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY),
+                adbSupported = adb.selfSupported,
             ),
         )
     }

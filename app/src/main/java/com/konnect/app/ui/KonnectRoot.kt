@@ -13,9 +13,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.SettingsRemote
 import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SettingsRemote
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -45,11 +47,13 @@ import com.konnect.app.core.LinkState
 import com.konnect.app.ui.screens.HomeScreen
 import com.konnect.app.ui.screens.NotificationsScreen
 import com.konnect.app.ui.screens.PairingDialog
+import com.konnect.app.ui.screens.RemoteScreen
 import com.konnect.app.ui.screens.SettingsScreen
 
 private enum class Tab(val label: String, val icon: ImageVector, val selectedIcon: ImageVector) {
     Devices("Devices", Icons.Outlined.Devices, Icons.Rounded.Devices),
     Alerts("Notifications", Icons.Outlined.Notifications, Icons.Rounded.Notifications),
+    Remote("Remote", Icons.Outlined.SettingsRemote, Icons.Rounded.SettingsRemote),
     Settings("Settings", Icons.Outlined.Settings, Icons.Rounded.Settings),
 }
 
@@ -64,6 +68,17 @@ fun KonnectRoot() {
 
     LaunchedEffect(Unit) {
         app.connection.messages.collect { snackbar.showSnackbar(it) }
+    }
+    // Notifications can ask to open a specific tab.
+    val navRequest by MainActivity.navRequests.collectAsStateWithLifecycle()
+    LaunchedEffect(navRequest) {
+        when (navRequest) {
+            "devices" -> tab = Tab.Devices
+            "notifications" -> tab = Tab.Alerts
+            "remote" -> tab = Tab.Remote
+            "settings" -> tab = Tab.Settings
+        }
+        MainActivity.navRequests.value = null
     }
 
     // Chromebook windows and tablets get a navigation rail, phones a bottom bar.
@@ -85,6 +100,7 @@ fun KonnectRoot() {
             when (t) {
                 Tab.Devices -> HomeScreen(onOpenSettings = { tab = Tab.Settings })
                 Tab.Alerts -> NotificationsScreen()
+                Tab.Remote -> RemoteScreen()
                 Tab.Settings -> SettingsScreen()
             }
         }

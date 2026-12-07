@@ -9,6 +9,7 @@ import android.util.Log
 import com.konnect.app.KonnectApp
 import com.konnect.app.device.Controls
 import com.konnect.app.device.DeviceMonitor
+import com.konnect.app.service.Alerts
 import com.konnect.app.service.NotificationMirrorService
 import com.konnect.app.service.Notifications
 import kotlinx.coroutines.CoroutineScope
@@ -97,6 +98,9 @@ class ConnectionManager(
         @Volatile var localAccepted = false
         @Volatile var remoteAccepted = false
         @Volatile var closed = false
+        /** True when the link ended on purpose (Bye / Disconnect), not by going out of range. */
+        @Volatile var graceful = false
+        val startedAt = System.currentTimeMillis()
 
         fun close() {
             if (closed) return
@@ -251,6 +255,7 @@ class ConnectionManager(
 
     private fun disconnectInternal() {
         active?.let { s ->
+            s.graceful = true
             runCatching { s.channel.send(Packet.Bye) }
             s.close()
         }
@@ -387,6 +392,18 @@ class ConnectionManager(
                 _remoteNotifications.value.forEach { Notifications.cancelMirrored(context, it.key) }
                 _remoteNotifications.value = emptyList()
                 _remoteStatus.value = null
+                val app = KonnectApp.instance
+                app.remoteHost.stopAll()
+                app.remoteViewer.reset()
+                // Device watch: warn if the other device vanished and doesn't come back.
+                if (!s.graceful && prefs.settings.value.watchLeftBehind &&
+                    System.currentTimeMillis() - s.startedAt > 60_000
+                ) {
+                    scope.launch {
+                        delay(90_000)
+                        if (active?.peer?.deviceId != s.peer.deviceId) Alerts.watchLeftBehind(context, s.peer.name)
+                    }
+                }
             }
             if (active == null) _state.value = LinkState.Idle
         }
@@ -413,7 +430,10 @@ class ConnectionManager(
         }
         val settings = prefs.settings.value
         when (p) {
-            is Packet.Status -> _remoteStatus.value = p.status
+            is Packet.Status -> {
+                watchBattery(_remoteStatus.value, p.status)
+                _remoteStatus.value = p.status
+            }
             is Packet.Clipboard -> if (settings.clipboard) {
                 lastSyncedClip = p.text
                 _lastClip.value = ClipEvent(p.text, p.time, incoming = true)
@@ -447,13 +467,70 @@ class ConnectionManager(
             is Packet.Ping -> send(Packet.Pong(p.time))
             is Packet.Pong -> Unit
             is Packet.PairDecision -> Unit
-            Packet.Bye -> s.close()
+            Packet.Bye -> {
+                s.graceful = true
+                s.close()
+            }
+            // Remote features: requests we serve…
+            is Packet.ShellRequest -> remoteHost.onShell(p, s.peer.name)
+            is Packet.ScreenStart -> remoteHost.onScreenStart(p, s.peer.name)
+            Packet.ScreenStop -> remoteHost.onScreenStop()
+            is Packet.ScreenInput -> remoteHost.onScreenInput(p)
+            is Packet.CameraStart -> remoteHost.onCameraStart(p, s.peer.name)
+            Packet.CameraStop -> remoteHost.onCameraStop()
+            Packet.CameraTakePhoto -> remoteHost.onTakePhoto()
+            // …and results of requests we made.
+            is Packet.ShellResponse -> remoteViewer.onShellResponse(p)
+            is Packet.ScreenFrame -> remoteViewer.onScreenFrame(p)
+            is Packet.CameraFrame -> remoteViewer.onCameraFrame(p)
+            is Packet.CameraPhoto -> remoteViewer.onPhoto(p, s.peer.name)
+            is Packet.RemoteState -> remoteViewer.onRemoteState(p)
         }
     }
 
     // -----------------------------------------------------------------------------------------
     // Outgoing API (safe to call from any thread)
     // -----------------------------------------------------------------------------------------
+
+    private val remoteHost get() = KonnectApp.instance.remoteHost
+    private val remoteViewer get() = KonnectApp.instance.remoteViewer
+    private val lossyInFlight = java.util.concurrent.atomic.AtomicInteger(0)
+
+    private fun watchBattery(old: DeviceStatus?, new: DeviceStatus) {
+        if (old == null || old.batteryPercent < 0 || new.batteryPercent < 0) return
+        val s = prefs.settings.value
+        if (s.watchLowBattery && !new.charging && old.batteryPercent > 15 && new.batteryPercent <= 15) {
+            Alerts.watchBattery(context, "${new.name} battery low", "${new.batteryPercent}% left. Plug it in soon.")
+        }
+        if (s.watchCharged && new.charging && old.batteryPercent < 100 && new.batteryPercent >= 100) {
+            Alerts.watchBattery(context, "${new.name} is fully charged", "You can unplug it now.")
+        }
+    }
+
+    /** Sends any packet to the other device (no-op when disconnected). */
+    fun sendPacket(p: Packet) = send(p)
+
+    /**
+     * For live video frames: drops the frame instead of queueing when the link is busy, so the
+     * stream never falls behind. Returns false if the frame was dropped.
+     */
+    fun sendLossy(p: Packet): Boolean {
+        val s = active ?: return false
+        if (lossyInFlight.incrementAndGet() > 2) {
+            lossyInFlight.decrementAndGet()
+            return false
+        }
+        scope.launch(sendQueue) {
+            try {
+                s.channel.send(p)
+            } catch (e: Exception) {
+                s.close()
+            } finally {
+                lossyInFlight.decrementAndGet()
+            }
+        }
+        return true
+    }
 
     private fun send(p: Packet) {
         val s = active ?: return

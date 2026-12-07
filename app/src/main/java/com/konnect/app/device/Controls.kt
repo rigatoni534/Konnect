@@ -41,8 +41,10 @@ class Controls(private val context: Context, private val monitor: DeviceMonitor)
         Action.WIFI_SET -> {
             val on = (value ?: 0f) > 0.5f
             val wifi = context.applicationContext.getSystemService(WifiManager::class.java)
-            // Only works for apps targeting Android 9 or lower (the "direct" build).
-            val changed = runCatching { wifi.setWifiEnabled(on) }.getOrDefault(false)
+            // setWifiEnabled only works for apps targeting Android 9 or lower (the "direct" build);
+            // with in-app ADB the shell can do it on any build.
+            val changed = runCatching { wifi.setWifiEnabled(on) }.getOrDefault(false) ||
+                adb("cmd wifi set-wifi-enabled ${if (on) "enabled" else "disabled"}", "svc wifi ${if (on) "enable" else "disable"}")
             if (changed) ControlResult(true, "Wi-Fi turned ${if (on) "on" else "off"}")
             else openPanel(panelIntent(Settings.Panel.ACTION_WIFI, Settings.ACTION_WIFI_SETTINGS), "Wi-Fi")
         }
@@ -51,8 +53,9 @@ class Controls(private val context: Context, private val monitor: DeviceMonitor)
             val on = (value ?: 0f) > 0.5f
             val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter
                 ?: return ControlResult(false, "No Bluetooth on this device")
-            // Only works for apps targeting Android 12L or lower (the "direct" build).
-            val changed = runCatching { if (on) adapter.enable() else adapter.disable() }.getOrDefault(false)
+            // enable()/disable() only work for apps targeting Android 12L or lower; ADB works everywhere.
+            val changed = runCatching { if (on) adapter.enable() else adapter.disable() }.getOrDefault(false) ||
+                adb("cmd bluetooth_manager ${if (on) "enable" else "disable"}", "svc bluetooth ${if (on) "enable" else "disable"}")
             if (changed) ControlResult(true, "Bluetooth turning ${if (on) "on" else "off"}")
             else openPanel(Intent(Settings.ACTION_BLUETOOTH_SETTINGS), "Bluetooth")
         }
@@ -116,6 +119,18 @@ class Controls(private val context: Context, private val monitor: DeviceMonitor)
             ControlResult(true, "Ringing")
         }
 
+        Action.MOBILE_DATA_SET -> onOff(value, "Mobile data") { "svc data ${if (it) "enable" else "disable"}" }
+        Action.AIRPLANE_SET -> onOff(value, "Airplane mode") { "cmd connectivity airplane-mode ${if (it) "enable" else "disable"}" }
+        Action.LOCATION_SET -> onOff(value, "Location") { "cmd location set-location-enabled $it" }
+        Action.LOCK_SCREEN -> needAdb("Screen locked") { "input keyevent KEYCODE_SLEEP" }
+        Action.WAKE_SCREEN -> needAdb("Screen on") { "input keyevent KEYCODE_WAKEUP" }
+        Action.BRIGHTNESS_SET -> {
+            val level = ((value ?: 0.5f).coerceIn(0f, 1f) * 255).roundToInt().coerceAtLeast(1)
+            needAdb("Brightness ${(level * 100 / 255)}%") {
+                "settings put system screen_brightness_mode 0; settings put system screen_brightness $level"
+            }
+        }
+
         Action.STOP_FIND_DEVICE -> {
             FindMyDevice.stop(context)
             ControlResult(true, "Stopped ringing")
@@ -124,6 +139,27 @@ class Controls(private val context: Context, private val monitor: DeviceMonitor)
 
     private fun panelIntent(panel: String, fallback: String) =
         Intent(if (Build.VERSION.SDK_INT >= 29) panel else fallback)
+
+    /** Runs the first ADB command that succeeds. False when ADB isn't connected or all fail. */
+    private fun adb(vararg commands: String): Boolean {
+        val adb = KonnectApp.instance.adb
+        if (!adb.selfConnected) return false
+        return commands.any { cmd -> runCatching { adb.shellBlocking(cmd).ok }.getOrDefault(false) }
+    }
+
+    private fun needAdb(success: String, command: () -> String): ControlResult {
+        val adb = KonnectApp.instance.adb
+        if (!adb.selfConnected) {
+            return ControlResult(false, "This needs ADB on ${KonnectApp.instance.prefs.deviceName.value}. Set it up in Konnect → Remote.")
+        }
+        val r = adb.shellBlocking(command())
+        return if (r.ok) ControlResult(true, success) else ControlResult(false, r.output.ifBlank { "Command failed" })
+    }
+
+    private fun onOff(value: Float?, label: String, command: (Boolean) -> String): ControlResult {
+        val on = (value ?: 0f) > 0.5f
+        return needAdb("$label ${if (on) "on" else "off"}") { command(on) }
+    }
 
     private fun mediaKey(code: Int, label: String): ControlResult {
         val t = SystemClock.uptimeMillis()
