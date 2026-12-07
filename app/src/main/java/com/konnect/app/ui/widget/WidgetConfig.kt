@@ -73,6 +73,8 @@ data class WidgetConfig(
     val showTemperature: Boolean = false,
     val controls: List<WidgetControl> = DEFAULT_CONTROLS,
     val style: WidgetStyle = WidgetStyle.TINTED,
+    /** Show what's playing on the shown device in the bigger layouts. */
+    val showMedia: Boolean = true,
 ) {
     fun writeTo(p: MutablePreferences) {
         p[K_DEVICE] = device.name
@@ -82,6 +84,7 @@ data class WidgetConfig(
         p[K_TEMP] = showTemperature
         p[K_CONTROLS] = controls.joinToString(",") { it.name }
         p[K_STYLE] = style.name
+        p[K_MEDIA] = showMedia
     }
 
     companion object {
@@ -97,6 +100,7 @@ data class WidgetConfig(
         private val K_TEMP = booleanPreferencesKey("show_temp")
         private val K_CONTROLS = stringPreferencesKey("controls")
         private val K_STYLE = stringPreferencesKey("style")
+        private val K_MEDIA = booleanPreferencesKey("show_media")
 
         fun from(p: Preferences): WidgetConfig {
             val d = WidgetConfig()
@@ -110,6 +114,7 @@ data class WidgetConfig(
                     s.split(',').filter { it.isNotBlank() }.mapNotNull { runCatching { WidgetControl.valueOf(it) }.getOrNull() }
                 } ?: d.controls,
                 style = p[K_STYLE]?.let { runCatching { WidgetStyle.valueOf(it) }.getOrNull() } ?: d.style,
+                showMedia = p[K_MEDIA] ?: d.showMedia,
             )
         }
     }
