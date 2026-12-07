@@ -92,4 +92,22 @@ class MessagesScreenshotTest {
 
     @Test
     fun loading() = shoot("14_messages_loading", state = ui.copy(threads = emptyList(), loadingList = true))
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-night-xxhdpi")
+    fun threadListDark() = shoot("15_messages_threads_dark")
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-night-xxhdpi")
+    fun conversationDark() = shoot("16_messages_conversation_dark", selected = 1)
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-mdpi")
+    fun twoPanePickAConversation() = shoot("17_messages_two_pane_empty")
+
+    @Test
+    fun notConnected() = shoot(
+        "18_messages_not_connected",
+        state = ui.copy(threads = emptyList(), blocker = Blocker("Not connected", "Connect to your phone to read and send texts.", false)),
+    )
 }

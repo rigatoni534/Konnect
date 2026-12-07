@@ -1,7 +1,13 @@
 package com.konnect.app.ui.screens.messages
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -10,6 +16,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -29,12 +37,20 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.HourglassTop
+import androidx.compose.material.icons.rounded.LinkOff
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -55,11 +71,14 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -68,6 +87,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -100,14 +120,19 @@ internal fun MessagesContent(ui: MessagesUi, actions: MessagesActions, initialSe
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= WIDE_BREAKPOINT
         if (wide) {
-            Row(Modifier.fillMaxSize()) {
+            Row(Modifier.fillMaxSize().padding(end = 12.dp, bottom = 12.dp)) {
                 Box(Modifier.width(380.dp).fillMaxHeight()) {
                     ThreadListPane(ui, selected, select, actions)
                 }
-                VerticalRule()
-                Box(Modifier.weight(1f).fillMaxHeight()) {
+                Spacer(Modifier.width(8.dp))
+                // The detail pane is its own rounded card, like Google Messages on large screens.
+                Surface(
+                    Modifier.weight(1f).fillMaxHeight().padding(top = 12.dp),
+                    shape = RoundedCornerShape(32.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                ) {
                     if (thread != null) {
-                        ConversationPane(ui, thread, actions, onBack = null)
+                        ConversationPane(ui, thread, actions, onBack = null, wide = true)
                     } else {
                         PickAConversation()
                     }
@@ -117,22 +142,41 @@ internal fun MessagesContent(ui: MessagesUi, actions: MessagesActions, initialSe
             ThreadListPane(ui, selected, select, actions)
         } else {
             BackHandler { select(null) }
-            ConversationPane(ui, thread, actions, onBack = { select(null) })
+            ConversationPane(ui, thread, actions, onBack = { select(null) }, wide = false)
         }
     }
 }
 
-@Composable
-private fun VerticalRule() {
-    Box(Modifier.fillMaxHeight().width(1.dp).background(MaterialTheme.colorScheme.outlineVariant))
-}
-
 // ====================================================================== thread list
+
+/** True at the top of the list and while the user scrolls toward it; false while scrolling down. */
+@Composable
+private fun LazyListState.showsExpandedFab(): Boolean {
+    var prevIndex by remember(this) { mutableIntStateOf(firstVisibleItemIndex) }
+    var prevOffset by remember(this) { mutableIntStateOf(firstVisibleItemScrollOffset) }
+    return remember(this) {
+        derivedStateOf {
+            val up = if (prevIndex != firstVisibleItemIndex) prevIndex > firstVisibleItemIndex
+            else prevOffset >= firstVisibleItemScrollOffset
+            prevIndex = firstVisibleItemIndex
+            prevOffset = firstVisibleItemScrollOffset
+            up || !canScrollBackward
+        }
+    }.value
+}
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ThreadListPane(ui: MessagesUi, selected: Long?, select: (Long?) -> Unit, actions: MessagesActions) {
     var composing by remember { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    val listState = rememberLazyListState()
+    val fabExpanded = listState.showsExpandedFab()
+    val shown = remember(ui.threads, query) {
+        val q = query.trim()
+        if (q.isEmpty()) ui.threads
+        else ui.threads.filter { it.name.contains(q, true) || it.address.contains(q, true) || it.snippet.contains(q, true) }
+    }
     ScreenScaffold(
         title = "Messages",
         subtitle = ui.peerName,
@@ -141,9 +185,10 @@ private fun ThreadListPane(ui: MessagesUi, selected: Long?, select: (Long?) -> U
         },
         floatingActionButton = {
             ExtendedFloatingActionButton(
-                onClick = { composing = true },
+                text = { Text("Start chat") },
                 icon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
-                text = { Text("New message") },
+                onClick = { composing = true },
+                expanded = fabExpanded,
             )
         },
     ) { padding ->
@@ -154,20 +199,42 @@ private fun ThreadListPane(ui: MessagesUi, selected: Long?, select: (Long?) -> U
         ) {
             when {
                 ui.threads.isEmpty() && ui.loadingList -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    LoadingIndicator()
+                    ContainedLoadingIndicator(Modifier.size(72.dp))
                 }
                 ui.threads.isEmpty() -> EmptyState(
-                    "No conversations", "Texts on ${ui.peerName} show up here. Start one with New message.",
+                    Icons.AutoMirrored.Rounded.Chat, "No conversations",
+                    "Texts on ${ui.peerName} show up here. Start one with Start chat.",
                 )
                 else -> LazyColumn(
                     Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp),
+                    state = listState,
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 104.dp),
                     verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
                 ) {
-                    itemsIndexed(ui.threads, key = { _, t -> t.threadId }) { i, t ->
+                    item(key = "search") {
+                        SearchField(query, { query = it }, Modifier.padding(bottom = 12.dp).animateItem())
+                    }
+                    if (shown.isEmpty()) {
+                        item(key = "no-results") {
+                            Column(
+                                Modifier.fillMaxWidth().padding(top = 32.dp).animateItem(),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Icon(Icons.Rounded.SearchOff, null, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("No matches", style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    "Nothing found for \"${query.trim()}\".",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                    itemsIndexed(shown, key = { _, t -> t.threadId }) { i, t ->
                         ThreadRow(
                             t, ui.now, selected == t.threadId,
-                            ListItemDefaults.segmentedShapes(i, ui.threads.size),
+                            ListItemDefaults.segmentedShapes(i, shown.size),
                             Modifier.animateItem(),
                         ) { select(t.threadId) }
                     }
@@ -186,6 +253,33 @@ private fun ThreadListPane(ui: MessagesUi, selected: Long?, select: (Long?) -> U
     }
 }
 
+/** A pill-shaped search field that filters the thread list locally. */
+@Composable
+private fun SearchField(query: String, onChange: (String) -> Unit, modifier: Modifier = Modifier) {
+    val c = MaterialTheme.colorScheme
+    TextField(
+        value = query,
+        onValueChange = onChange,
+        modifier = modifier.fillMaxWidth(),
+        singleLine = true,
+        placeholder = { Text("Search conversations") },
+        leadingIcon = { Icon(Icons.Rounded.Search, null) },
+        trailingIcon = {
+            AnimatedVisibility(query.isNotEmpty(), enter = scaleIn() + fadeIn(), exit = scaleOut() + fadeOut()) {
+                IconButton(onClick = { onChange("") }) { Icon(Icons.Rounded.Close, "Clear search") }
+            }
+        },
+        shape = CircleShape,
+        colors = TextFieldDefaults.colors(
+            focusedIndicatorColor = Color.Transparent,
+            unfocusedIndicatorColor = Color.Transparent,
+            disabledIndicatorColor = Color.Transparent,
+            focusedContainerColor = c.surfaceContainerHigh,
+            unfocusedContainerColor = c.surfaceContainerHigh,
+        ),
+    )
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ThreadRow(
@@ -198,33 +292,36 @@ private fun ThreadRow(
 ) {
     val title = t.name.ifBlank { t.address }
     val unread = t.unread
+    val c = MaterialTheme.colorScheme
     SegmentedListItem(
         onClick = onClick,
         shapes = shapes,
         colors = segmentedColors().let {
-            if (selected) it.copy(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest) else it
+            if (selected) it.copy(containerColor = c.surfaceContainerHighest) else it
         },
         modifier = modifier.semantics { if (unread) contentDescription = "Unread conversation with $title" },
-        leadingContent = { ContactAvatar(seed = t.address, label = t.name, size = 44.dp) },
+        leadingContent = { ContactAvatar(seed = t.address, label = t.name, size = 48.dp) },
         supportingContent = {
             Text(
                 t.snippet,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 fontWeight = if (unread) FontWeight.SemiBold else FontWeight.Normal,
-                color = if (unread) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (unread) c.onSurface else c.onSurfaceVariant,
             )
         },
         trailingContent = {
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                     formatListTime(t.date, now),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (unread) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (unread) c.primary else c.onSurfaceVariant,
                     fontWeight = if (unread) FontWeight.Bold else FontWeight.Normal,
                 )
                 if (unread) {
-                    Box(Modifier.size(10.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
+                    Box(Modifier.size(12.dp).background(c.primary, CircleShape))
+                } else {
+                    Spacer(Modifier.size(12.dp))
                 }
             }
         },
@@ -233,7 +330,8 @@ private fun ThreadRow(
             title,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            fontWeight = if (unread) FontWeight.Bold else FontWeight.Medium,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = if (unread) FontWeight.ExtraBold else FontWeight.Medium,
         )
     }
 }
@@ -244,13 +342,15 @@ private fun NewMessageDialog(onDismiss: () -> Unit, onStart: (String) -> Unit) {
     val valid = number.count { it.isDigit() } >= 3
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("New message") },
+        icon = { Icon(Icons.Rounded.Edit, null) },
+        title = { Text("Start chat") },
         text = {
             OutlinedTextField(
                 value = number,
                 onValueChange = { number = it.filter { c -> c.isDigit() || c in "+-() ." } },
                 label = { Text("Phone number") },
                 singleLine = true,
+                shape = RoundedCornerShape(16.dp),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
             )
         },
@@ -263,30 +363,40 @@ private fun NewMessageDialog(onDismiss: () -> Unit, onStart: (String) -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ConversationPane(ui: MessagesUi, thread: SmsThread, actions: MessagesActions, onBack: (() -> Unit)?) {
+private fun ConversationPane(
+    ui: MessagesUi,
+    thread: SmsThread,
+    actions: MessagesActions,
+    onBack: (() -> Unit)?,
+    wide: Boolean,
+) {
     val messages = ui.messages[thread.threadId].orEmpty()
     val rows = remember(messages, ui.sending, ui.now) { buildChatRows(messages, ui.sending, ui.now) }
     val listState = rememberLazyListState()
     LaunchedEffect(thread.threadId) { if (rows.isNotEmpty()) listState.scrollToItem(rows.lastIndex) }
     LaunchedEffect(rows.size) { if (rows.isNotEmpty()) listState.animateScrollToItem(rows.lastIndex) }
     val title = thread.name.ifBlank { thread.address }
+    val container = if (wide) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surface
 
     Scaffold(
         modifier = Modifier.imePadding(),
         contentWindowInsets = WindowInsets(0),
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = container,
         topBar = {
             TopAppBar(
                 title = {
-                    Column {
-                        Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (thread.name.isNotBlank()) {
-                            Text(
-                                thread.address,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                            )
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        ContactAvatar(seed = thread.address, label = thread.name, size = 40.dp)
+                        Column {
+                            Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
+                            if (thread.name.isNotBlank()) {
+                                Text(
+                                    thread.address,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                )
+                            }
                         }
                     }
                 },
@@ -297,15 +407,17 @@ private fun ConversationPane(ui: MessagesUi, thread: SmsThread, actions: Message
                         }
                     }
                 },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = container),
                 windowInsets = WindowInsets(0),
             )
         },
-        bottomBar = { InputBar { text -> actions.onSend(thread.address, text) } },
+        bottomBar = { InputBar(container) { text -> actions.onSend(thread.address, text) } },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
             if (rows.isEmpty()) {
-                if (thread.threadId in ui.loadingThreads) LoadingIndicator()
-                else EmptyState("No messages yet", "Say hello to $title.")
+                if (thread.threadId in ui.loadingThreads) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { ContainedLoadingIndicator(Modifier.size(72.dp)) }
+                } else EmptyState(Icons.AutoMirrored.Rounded.Chat, "No messages yet", "Say hello to $title.")
             } else {
                 LazyColumn(
                     state = listState,
@@ -315,8 +427,8 @@ private fun ConversationPane(ui: MessagesUi, thread: SmsThread, actions: Message
                 ) {
                     items(rows.size, key = { rows[it].key }) { i ->
                         when (val row = rows[i]) {
-                            is ChatRow.Day -> DayHeader(row.label)
-                            is ChatRow.Bubble -> BubbleRow(row) { id -> actions.onRetry(id) }
+                            is ChatRow.Day -> DayHeader(row.label, Modifier.animateItem())
+                            is ChatRow.Bubble -> BubbleRow(row, wide, Modifier.animateItem()) { id -> actions.onRetry(id) }
                         }
                     }
                 }
@@ -325,33 +437,40 @@ private fun ConversationPane(ui: MessagesUi, thread: SmsThread, actions: Message
     }
 }
 
+/** A day separator as a small tonal pill. */
 @Composable
-private fun DayHeader(label: String) {
-    Text(
-        label,
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        textAlign = TextAlign.Center,
-        modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
-    )
+private fun DayHeader(label: String, modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
+        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+            Text(
+                label,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+            )
+        }
+    }
 }
 
 @Composable
-private fun BubbleRow(row: ChatRow.Bubble, onRetry: (Long) -> Unit) {
+private fun BubbleRow(row: ChatRow.Bubble, wide: Boolean, modifier: Modifier, onRetry: (Long) -> Unit) {
     val sms = row.sms
     val out = sms.outgoing
-    val failed = row.send?.state == SendState.FAILED
+    val sendState = row.send?.state
+    val failed = sendState == SendState.FAILED
+    val sending = sendState == SendState.SENDING
     val colors = MaterialTheme.colorScheme
     val bubbleColor by animateColorAsState(
         when {
             failed -> colors.errorContainer
-            out -> colors.primaryContainer
-            else -> colors.surfaceContainerHigh
+            out -> if (sending) colors.primary.copy(alpha = 0.72f) else colors.primary
+            else -> if (wide) colors.surfaceContainerHighest else colors.surfaceContainerHigh
         },
+        MaterialTheme.motionScheme.defaultEffectsSpec(),
         label = "bubble",
     )
-    val big = 20.dp
-    val small = 5.dp
+    val big = 22.dp
+    val small = 6.dp
     // The side the tail is on gets the small corners, but only inside a run of messages.
     val shape: Shape = if (out) {
         RoundedCornerShape(big, if (row.first) big else small, if (row.last) big else small, big)
@@ -359,43 +478,59 @@ private fun BubbleRow(row: ChatRow.Bubble, onRetry: (Long) -> Unit) {
         RoundedCornerShape(if (row.first) big else small, big, big, if (row.last) big else small)
     }
     Column(
-        Modifier.fillMaxWidth().padding(top = if (row.first) 8.dp else 0.dp),
+        modifier.fillMaxWidth().padding(top = if (row.first) 8.dp else 0.dp),
         horizontalAlignment = if (out) Alignment.End else Alignment.Start,
     ) {
         Surface(
             shape = shape,
             color = bubbleColor,
-            contentColor = if (failed) colors.onErrorContainer else if (out) colors.onPrimaryContainer else colors.onSurface,
+            contentColor = when {
+                failed -> colors.onErrorContainer
+                out -> colors.onPrimary
+                else -> colors.onSurface
+            },
             modifier = Modifier.widthIn(max = 480.dp)
-                .let { if (failed) it.clickable { onRetry(-sms.id) } else it },
+                .let { if (failed) it.clickable(onClickLabel = "Retry sending") { onRetry(-sms.id) } else it },
         ) {
-            Text(sms.body, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp))
+            Text(sms.body, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
         }
-        val status = when (row.send?.state) {
+        val status = when (sendState) {
             SendState.SENDING -> "Sending…"
             SendState.FAILED -> "Not sent. Tap to retry"
             SendState.SENT -> "Sent"
             null -> if (row.last) row.time else null
         }
         if (status != null) {
-            Text(
-                status,
-                style = MaterialTheme.typography.labelSmall,
-                color = if (failed) colors.error else colors.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
-            )
+            Row(
+                Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                if (sending) Icon(Icons.Rounded.Schedule, null, Modifier.size(12.dp), tint = colors.onSurfaceVariant)
+                if (failed) Icon(Icons.Rounded.ErrorOutline, null, Modifier.size(14.dp), tint = colors.error)
+                Text(
+                    status,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (failed) colors.error else colors.onSurfaceVariant,
+                )
+            }
         }
     }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun InputBar(onSend: (String) -> Unit) {
+private fun InputBar(container: Color, onSend: (String) -> Unit) {
     var text by rememberSaveable { mutableStateOf("") }
     val canSend = text.isNotBlank()
-    // The send button is a circle while idle and morphs to a squircle-ish cookie when ready.
-    val shape = if (canSend) MaterialShapes.Cookie9Sided.toShape() else CircleShape
-    Surface(color = MaterialTheme.colorScheme.surface) {
+    val c = MaterialTheme.colorScheme
+    // The send button morphs from a circle to a nine-sided cookie when there is something to send.
+    val morph = rememberMorph(MaterialShapes.Circle, MaterialShapes.Cookie9Sided)
+    val progress by animateFloatAsState(
+        if (canSend) 1f else 0f, MaterialTheme.motionScheme.defaultSpatialSpec(), label = "sendMorph",
+    )
+    val shape = MorphShape(morph, progress)
+    Surface(color = container) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.Bottom,
@@ -412,8 +547,8 @@ private fun InputBar(onSend: (String) -> Unit) {
                     focusedIndicatorColor = Color.Transparent,
                     unfocusedIndicatorColor = Color.Transparent,
                     disabledIndicatorColor = Color.Transparent,
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    focusedContainerColor = c.surfaceContainerHighest,
+                    unfocusedContainerColor = c.surfaceContainerHighest,
                 ),
             )
             FilledIconButton(
@@ -425,6 +560,10 @@ private fun InputBar(onSend: (String) -> Unit) {
                 enabled = canSend,
                 modifier = Modifier.size(56.dp),
                 shapes = IconButtonDefaults.shapes(shape = shape, pressedShape = CircleShape),
+                colors = IconButtonDefaults.filledIconButtonColors(
+                    disabledContainerColor = c.surfaceContainerHighest,
+                    disabledContentColor = c.onSurfaceVariant.copy(alpha = 0.6f),
+                ),
             ) {
                 Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "Send")
             }
@@ -434,32 +573,37 @@ private fun InputBar(onSend: (String) -> Unit) {
 
 // ====================================================================== states & pieces
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun PickAConversation() {
-    EmptyState("Pick a conversation", "Choose a chat on the left, or start a new message.")
+    EmptyState(
+        Icons.AutoMirrored.Rounded.Chat, "Pick a conversation",
+        "Choose a chat on the left, or start a new one.",
+        main = MaterialShapes.Cookie12Sided,
+    )
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun EmptyState(title: String, text: String) {
+private fun EmptyState(
+    icon: ImageVector,
+    title: String,
+    text: String,
+    main: androidx.graphics.shapes.RoundedPolygon = MaterialShapes.SoftBurst,
+) {
     Column(
         Modifier.fillMaxSize().padding(32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
     ) {
-        Surface(
-            shape = MaterialShapes.SoftBurst.toShape(),
-            color = MaterialTheme.colorScheme.surfaceContainerHighest,
-            modifier = Modifier.size(104.dp),
-        ) {
-            Box(contentAlignment = Alignment.Center) { Icon(Icons.AutoMirrored.Rounded.Chat, null, Modifier.size(44.dp)) }
-        }
-        Text(title, style = MaterialTheme.typography.titleLarge)
+        ShapeIllustration(icon, size = 112.dp, main = main)
+        Text(title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
         Text(
             text,
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
+            modifier = Modifier.widthIn(max = 360.dp),
         )
     }
 }
@@ -467,30 +611,32 @@ private fun EmptyState(title: String, text: String) {
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun BlockerPane(peerName: String, blocker: Blocker, loading: Boolean, onRetry: () -> Unit) {
+    val waiting = blocker.title.startsWith("Waiting")
+    val icon = when {
+        blocker.title.startsWith("Not connected") -> Icons.Rounded.LinkOff
+        waiting -> Icons.Rounded.HourglassTop
+        else -> Icons.Rounded.LockOpen
+    }
     ScreenScaffold("Messages", peerName) { padding ->
         Column(
             Modifier.fillMaxSize().padding(padding).padding(32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
         ) {
-            Surface(
-                shape = MaterialShapes.Cookie9Sided.toShape(),
-                color = MaterialTheme.colorScheme.secondaryContainer,
-                modifier = Modifier.size(104.dp),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.LockOpen, null, Modifier.size(44.dp))
-                }
-            }
-            Text(blocker.title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+            ShapeIllustration(
+                icon, size = 112.dp,
+                main = if (waiting) MaterialShapes.Sunny else MaterialShapes.Cookie9Sided,
+            )
+            Text(blocker.title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
             Text(
                 blocker.message,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.widthIn(max = 420.dp),
             )
             if (blocker.canRetry) {
+                Spacer(Modifier.size(4.dp))
                 Button(onClick = onRetry, enabled = !loading) {
                     if (loading) LoadingIndicator(Modifier.size(24.dp)) else Text("Try again")
                 }

@@ -61,7 +61,7 @@ class FilesScreenshotTest {
     private val photos by lazy {
         colors.mapIndexed { i, c ->
             GalleryItem(
-                id = 100L + i, name = "IMG_${2040 + i}.jpg", date = 1_765_000_000_000L - i * 86_400_000L,
+                id = 100L + i, name = "IMG_${2040 + i}.jpg", date = 1_765_000_000_000L - (i / 4) * 86_400_000L,
                 width = 4000, height = 3000, size = 3_200_000L + i * 10_000, thumb = swatch(c.toInt(), "IMG_${2040 + i}"),
             )
         }
