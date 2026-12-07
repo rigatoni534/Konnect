@@ -28,6 +28,21 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.NotificationsOff
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.automirrored.rounded.Reply
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.input.ImeAction
+import com.konnect.app.core.NotifAction
+import com.konnect.app.core.Packet
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -61,7 +76,6 @@ import com.konnect.app.service.NotificationMirrorService
 import java.text.DateFormat
 import java.util.Date
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun NotificationsScreen() {
     val app = KonnectApp.instance
@@ -70,13 +84,47 @@ fun NotificationsScreen() {
     val items by app.connection.remoteNotifications.collectAsStateWithLifecycle()
     val localStatus by app.monitor.status.collectAsStateWithLifecycle()
     val peerName = (state as? LinkState.Connected)?.name ?: "your other device"
+    var replying by rememberSaveable { mutableStateOf<String?>(null) }
 
+    NotificationsContent(
+        items = items,
+        peerName = peerName,
+        showAccessCard = !localStatus.caps.notificationMirror && !NotificationMirrorService.isEnabled(context),
+        // Buttons and replies need a revision-3 peer; older ones would ignore them.
+        canAct = state is LinkState.Connected && app.connection.peerSupports(3),
+        replying = replying,
+        onReplyingChange = { replying = it },
+        onAction = { n, action, text ->
+            app.connection.sendPacket(Packet.NotificationAction(n.key, action.index, text))
+            if (text != null) app.connection.postMessage("Sent")
+            replying = null
+        },
+        onDismiss = { app.connection.dismissRemoteNotification(it) },
+        onAllowAccess = { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
+    )
+}
+
+/** The screen's content, driven entirely by arguments so it can be rendered in tests. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun NotificationsContent(
+    items: List<MirroredNotification>,
+    peerName: String,
+    showAccessCard: Boolean,
+    canAct: Boolean,
+    replying: String?,
+    onReplyingChange: (String?) -> Unit,
+    onAction: (MirroredNotification, NotifAction, String?) -> Unit,
+    onDismiss: (String) -> Unit,
+    onAllowAccess: () -> Unit,
+    draft: String = "",
+) {
     ScreenScaffold(
         title = "Notifications",
         subtitle = if (items.isEmpty()) "From $peerName" else "${items.size} from $peerName",
         actions = {
             if (items.isNotEmpty()) {
-                IconButton(onClick = { items.forEach { app.connection.dismissRemoteNotification(it.key) } }) {
+                IconButton(onClick = { items.forEach { onDismiss(it.key) } }) {
                     Icon(Icons.Rounded.ClearAll, contentDescription = "Clear all")
                 }
             }
@@ -88,7 +136,7 @@ fun NotificationsScreen() {
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
         ) {
-            if (!localStatus.caps.notificationMirror && !NotificationMirrorService.isEnabled(context)) {
+            if (showAccessCard) {
                 item {
                     Card(
                         shape = MaterialTheme.shapes.extraLarge,
@@ -102,9 +150,7 @@ fun NotificationsScreen() {
                                     "(and so Do Not Disturb can be controlled remotely).",
                                 style = MaterialTheme.typography.bodyMedium,
                             )
-                            Button(onClick = {
-                                context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-                            }) { Text("Allow access") }
+                            Button(onClick = onAllowAccess) { Text("Allow access") }
                         }
                     }
                 }
@@ -135,7 +181,13 @@ fun NotificationsScreen() {
                 }
             } else {
                 itemsIndexed(items, key = { _, n -> n.key }) { i, n ->
-                    NotificationRow(n, ListItemDefaults.segmentedShapes(i, items.size), Modifier.animateItem())
+                    NotificationRow(
+                        n, ListItemDefaults.segmentedShapes(i, items.size), Modifier.animateItem(),
+                        canAct = canAct, replying = replying == n.key, draft = draft,
+                        onReplyingChange = { open -> onReplyingChange(if (open) n.key else null) },
+                        onAction = { a, text -> onAction(n, a, text) },
+                        onDismiss = { onDismiss(n.key) },
+                    )
                 }
             }
         }
@@ -143,20 +195,31 @@ fun NotificationsScreen() {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun NotificationRow(n: MirroredNotification, shapes: ListItemShapes, modifier: Modifier = Modifier) {
-    val app = KonnectApp.instance
+private fun NotificationRow(
+    n: MirroredNotification,
+    shapes: ListItemShapes,
+    modifier: Modifier = Modifier,
+    canAct: Boolean,
+    replying: Boolean,
+    draft: String,
+    onReplyingChange: (Boolean) -> Unit,
+    onAction: (NotifAction, String?) -> Unit,
+    onDismiss: () -> Unit,
+) {
     val dismissState = rememberSwipeToDismissBoxState()
     SwipeToDismissBox(
         state = dismissState,
         backgroundContent = {},
-        onDismiss = { app.connection.dismissRemoteNotification(n.key) },
+        onDismiss = { onDismiss() },
         modifier = modifier,
     ) {
         val icon = remember(n.iconPng) {
             n.iconPng?.let { runCatching { it.unb64() }.getOrNull() }
                 ?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }
         }
+        val actions = if (canAct) n.actions else emptyList()
         SegmentedListItem(
             colors = segmentedColors(),
             shapes = shapes,
@@ -169,11 +232,48 @@ private fun NotificationRow(n: MirroredNotification, shapes: ListItemShapes, mod
                 }
             },
             overlineContent = { Text("${n.appName} · ${DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(n.time))}") },
-            supportingContent = if (n.text.isNotBlank()) {
-                { Text(n.text, maxLines = 5, overflow = TextOverflow.Ellipsis) }
+            supportingContent = if (n.text.isNotBlank() || actions.isNotEmpty()) {
+                {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (n.text.isNotBlank()) Text(n.text, maxLines = 5, overflow = TextOverflow.Ellipsis)
+                        if (actions.isNotEmpty()) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                actions.forEach { a ->
+                                    AssistChip(
+                                        onClick = { if (a.isReply) onReplyingChange(!replying) else onAction(a, null) },
+                                        label = { Text(a.title, maxLines = 1) },
+                                        leadingIcon = if (a.isReply) {
+                                            { Icon(Icons.AutoMirrored.Rounded.Reply, null, Modifier.size(18.dp)) }
+                                        } else null,
+                                    )
+                                }
+                            }
+                        }
+                        val reply = actions.firstOrNull { it.isReply }
+                        if (replying && reply != null) {
+                            var text by rememberSaveable(n.key) { mutableStateOf(draft) }
+                            val send = { if (text.isNotBlank()) onAction(reply, text.trim()) }
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                OutlinedTextField(
+                                    value = text,
+                                    onValueChange = { text = it },
+                                    placeholder = { Text("Reply to ${n.title.ifBlank { n.appName }}") },
+                                    modifier = Modifier.weight(1f),
+                                    maxLines = 4,
+                                    shape = MaterialTheme.shapes.large,
+                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                                    keyboardActions = KeyboardActions(onSend = { send() }),
+                                )
+                                FilledIconButton(onClick = { send() }, enabled = text.isNotBlank()) {
+                                    Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "Send reply")
+                                }
+                            }
+                        }
+                    }
+                }
             } else null,
             trailingContent = {
-                IconButton(onClick = { app.connection.dismissRemoteNotification(n.key) }) {
+                IconButton(onClick = onDismiss) {
                     Icon(Icons.Rounded.Close, contentDescription = "Dismiss")
                 }
             },

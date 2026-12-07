@@ -13,6 +13,9 @@ import android.graphics.BitmapFactory
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.app.RemoteInput
+import android.net.Uri
+import com.konnect.app.KonnectApp
 import com.konnect.app.R
 import com.konnect.app.clip.SendClipboardActivity
 import com.konnect.app.core.MirroredNotification
@@ -143,7 +146,7 @@ object Notifications {
     }
 
     /** Shows a notification that came from the other device. */
-    fun showMirrored(context: Context, from: String, m: MirroredNotification) {
+    fun showMirrored(context: Context, from: String, m: MirroredNotification, repliedWith: String? = null) {
         val dismissRemote = PendingIntent.getBroadcast(
             context, m.key.hashCode(),
             Intent(context, ActionReceiver::class.java)
@@ -153,7 +156,7 @@ object Notifications {
         )
         val icon = m.iconPng?.let { runCatching { it.unb64() }.getOrNull() }
             ?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
-        val n = NotificationCompat.Builder(context, CHANNEL_MIRROR)
+        val b = NotificationCompat.Builder(context, CHANNEL_MIRROR)
             .setSmallIcon(R.drawable.ic_stat_konnect)
             .setLargeIcon(icon)
             .setContentTitle(m.title.ifBlank { m.appName })
@@ -168,8 +171,37 @@ object Notifications {
             .setContentIntent(openApp(context))
             .setDeleteIntent(dismissRemote) // swiping it away here dismisses it on the other device too
             .addAction(0, "Dismiss on $from", dismissRemote)
-            .build()
-        notify(context, m.key.hashCode(), n, tag = "mirror")
+        if (repliedWith != null) b.setRemoteInputHistory(arrayOf<CharSequence>(repliedWith))
+        // Reply / other buttons only work when the other device understands NotificationAction.
+        if (KonnectApp.instance.connection.peerSupports(3)) {
+            m.actions.take(3).forEach { a ->
+                val request = java.util.Objects.hash(m.key, a.index)
+                val intent = Intent(context, ActionReceiver::class.java)
+                    .setAction(ActionReceiver.ACTION_NOTIF_ACTION)
+                    .setData(Uri.parse("konnect://notif-action/${Uri.encode(m.key)}/${a.index}"))
+                    .putExtra(ActionReceiver.EXTRA_KEY, m.key)
+                    .putExtra(ActionReceiver.EXTRA_INDEX, a.index)
+                if (a.isReply) {
+                    val input = RemoteInput.Builder(ActionReceiver.KEY_REPLY).setLabel("Reply to ${m.title.ifBlank { m.appName }}").build()
+                    val pi = PendingIntent.getBroadcast(
+                        context, request, intent, PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                    )
+                    b.addAction(
+                        NotificationCompat.Action.Builder(0, a.title, pi)
+                            .addRemoteInput(input)
+                            .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY)
+                            .setShowsUserInterface(false)
+                            .build()
+                    )
+                } else {
+                    val pi = PendingIntent.getBroadcast(
+                        context, request, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                    )
+                    b.addAction(0, a.title, pi)
+                }
+            }
+        }
+        notify(context, m.key.hashCode(), b.build(), tag = "mirror")
     }
 
     fun cancelMirrored(context: Context, key: String) = cancel(context, key.hashCode(), tag = "mirror")

@@ -93,6 +93,41 @@ class WidgetScreenshotTest {
         WidgetConfig(device = WidgetDevice.BOTH, style = WidgetStyle.VIBRANT, showTemperature = true),
     )
 
+    private fun playOnOtherDevice(withArt: Boolean) {
+        val viewer = KonnectApp.instance.nowPlaying
+        val f = viewer.javaClass.getDeclaredField("_media").apply { isAccessible = true }
+        @Suppress("UNCHECKED_CAST")
+        (f.get(viewer) as MutableStateFlow<com.konnect.app.core.MediaInfo?>).value = com.konnect.app.core.MediaInfo(
+            title = "Blinding Lights", artist = "The Weeknd", app = "Spotify", durationMs = 200_000, positionMs = 83_000,
+            playing = true, artKey = "k",
+        )
+        if (withArt) {
+            val bmp = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888).also { it.eraseColor(0xFFE91E63.toInt()) }
+            val m = viewer.javaClass.getDeclaredMethod("setArt", Bitmap::class.java).apply { isAccessible = true }
+            m.invoke(viewer, bmp)
+        }
+    }
+
+    @Test fun widget4x3Media() {
+        playOnOtherDevice(withArt = true)
+        renderWidget("4x3_media", 320, 230)
+    }
+
+    @Test fun widget4x3MediaNoArt() {
+        playOnOtherDevice(withArt = false)
+        renderWidget("4x3_media_noart", 320, 230, WidgetConfig(style = WidgetStyle.VIBRANT))
+    }
+
+    @Test fun widget4x4Media() {
+        playOnOtherDevice(withArt = true)
+        renderWidget("4x4_media", 320, 300)
+    }
+
+    @Test fun widget4x3MediaOff() {
+        playOnOtherDevice(withArt = true)
+        renderWidget("4x3_media_off", 320, 230, WidgetConfig(showMedia = false))
+    }
+
     @Test
     @Config(qualifiers = "w411dp-h1900dp-xxhdpi")
     fun widgetSettings() {

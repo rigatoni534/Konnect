@@ -3,6 +3,7 @@ package com.konnect.app.ui.widget
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -16,6 +17,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
+import androidx.glance.ColorFilter
 import androidx.glance.Image
 import androidx.glance.ImageProvider
 import androidx.glance.LocalContext
@@ -58,6 +60,7 @@ import com.konnect.app.KonnectApp
 import com.konnect.app.R
 import com.konnect.app.clip.SendClipboardActivity
 import com.konnect.app.core.DeviceStatus
+import com.konnect.app.core.MediaInfo
 import com.konnect.app.core.LinkState
 import com.konnect.app.core.TransportKind
 import com.konnect.app.ui.MainActivity
@@ -88,6 +91,8 @@ class KonnectWidget : GlanceAppWidget() {
         val connected: Boolean,
         val local: Boolean,
         val second: Pair<String, DeviceStatus>?,
+        val media: MediaInfo? = null,
+        val art: Bitmap? = null,
     )
 
     private class Palette(
@@ -112,11 +117,14 @@ class KonnectWidget : GlanceAppWidget() {
         val local by app.monitor.status.collectAsState()
         val selfName by app.prefs.deviceName.collectAsState()
         val link = state as? LinkState.Connected
+        val remoteMedia by app.nowPlaying.media.collectAsState()
+        val localMedia by app.nowPlayingHost.local.collectAsState()
 
         val model = if (config.device == WidgetDevice.THIS) {
             Model(
                 name = selfName, status = local, subtitle = if (local.charging) "Charging" else "This device",
                 details = details(config, local), connected = true, local = true, second = null,
+                media = localMedia.takeIf { config.showMedia },
             )
         } else {
             val name = link?.name ?: app.prefs.paired.value.firstOrNull()?.name ?: "Konnect"
@@ -132,6 +140,8 @@ class KonnectWidget : GlanceAppWidget() {
                 details = if (s != null) details(config, s) else emptyList(),
                 connected = link != null, local = false,
                 second = if (config.device == WidgetDevice.BOTH) selfName to local else null,
+                media = remoteMedia.takeIf { config.showMedia && link != null },
+                art = if (config.showMedia && link != null) app.nowPlaying.artBitmap else null,
             )
         }
         val p = palette(context, config.style)
@@ -224,7 +234,10 @@ class KonnectWidget : GlanceAppWidget() {
         val perRow = ((size.width - 20.dp) / (button + 8.dp)).toInt().coerceIn(1, 6)
         val headerHeight = if (large) 74.dp else 54.dp
         val secondHeight = if (large && m.second != null) 34.dp else 0.dp
-        val rows = ((size.height - headerHeight - secondHeight - 28.dp) / (button + 8.dp)).toInt().coerceIn(0, 3)
+        // The now-playing line takes a slot from the buttons, and only appears when there's room for it.
+        val showMedia = m.media != null && size.height >= 130.dp
+        val mediaHeight = if (showMedia) 44.dp else 0.dp
+        val rows = ((size.height - headerHeight - secondHeight - mediaHeight - 28.dp) / (button + 8.dp)).toInt().coerceIn(0, 3)
         val controls = controlsFor(m, config).take(perRow * rows)
 
         Column(GlanceModifier.fillMaxSize().padding(14.dp)) {
@@ -248,6 +261,10 @@ class KonnectWidget : GlanceAppWidget() {
                     Spacer(GlanceModifier.width(8.dp))
                     Body("$name · " + if (s.charging) "charging" else "on battery", p)
                 }
+            }
+            if (showMedia && m.media != null) {
+                Spacer(GlanceModifier.height(8.dp))
+                MediaLine(m.media, m.art, p)
             }
             if (controls.isNotEmpty()) {
                 Spacer(GlanceModifier.defaultWeight())
@@ -277,6 +294,35 @@ class KonnectWidget : GlanceAppWidget() {
             contentDescription = status?.batteryPercent?.takeIf { it >= 0 }?.let { "Battery $it%" } ?: "Battery unknown",
             modifier = GlanceModifier.size(size),
         )
+    }
+
+    /** Art (or a note icon), the title, and the artist. */
+    @Composable
+    private fun MediaLine(media: MediaInfo, art: Bitmap?, p: Palette) {
+        Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            if (art != null) {
+                Image(
+                    ImageProvider(art), contentDescription = "Album art",
+                    modifier = GlanceModifier.size(36.dp).cornerRadius(10.dp),
+                )
+            } else {
+                Box(GlanceModifier.size(36.dp).background(p.off).cornerRadius(10.dp), contentAlignment = Alignment.Center) {
+                    Image(
+                        ImageProvider(R.drawable.ic_w_music), contentDescription = null,
+                        modifier = GlanceModifier.size(20.dp), colorFilter = ColorFilter.tint(p.offContent),
+                    )
+                }
+            }
+            Spacer(GlanceModifier.width(10.dp))
+            Column(GlanceModifier.defaultWeight()) {
+                Text(
+                    media.title.ifBlank { "Unknown title" }, maxLines = 1,
+                    style = TextStyle(color = p.text, fontSize = 13.sp, fontWeight = FontWeight.Medium),
+                )
+                val sub = listOf(media.artist, if (media.playing) "" else "Paused").filter { it.isNotBlank() }.joinToString(" · ")
+                if (sub.isNotEmpty()) Body(sub, p)
+            }
+        }
     }
 
     @Composable

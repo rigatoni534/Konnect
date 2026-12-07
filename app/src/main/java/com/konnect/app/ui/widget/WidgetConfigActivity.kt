@@ -156,6 +156,7 @@ fun WidgetConfigScreen(
                     Triple("Connection & charging", config.showStatus) { v: Boolean -> config = config.copy(showStatus = v) },
                     Triple("Network", config.showNetwork) { v: Boolean -> config = config.copy(showNetwork = v) },
                     Triple("Battery temperature", config.showTemperature) { v: Boolean -> config = config.copy(showTemperature = v) },
+                    Triple("Now playing", config.showMedia) { v: Boolean -> config = config.copy(showMedia = v) },
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                     info.forEachIndexed { i, (title, checked, set) ->
