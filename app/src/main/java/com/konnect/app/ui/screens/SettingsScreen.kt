@@ -5,6 +5,17 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.rounded.NewReleases
+import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularWavyProgressIndicator
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.runtime.rememberCoroutineScope
+import com.konnect.app.update.Updater
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -113,6 +124,41 @@ fun SettingsScreen() {
                 }
             }
 
+            SectionHeader("Remote access")
+            Text(
+                "What the other device may do on this one. Each also needs wireless ADB set up in the Remote tab (camera works without it while Konnect is open).",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 4.dp),
+            )
+            Group {
+                Toggle("Terminal", "Run shell commands here without asking each time", settings.allowRemoteShell) { v ->
+                    update { it.copy(allowRemoteShell = v) }
+                }
+                Toggle("Screen", "View and control this screen without asking each time", settings.allowRemoteScreen) { v ->
+                    update { it.copy(allowRemoteScreen = v) }
+                }
+                Toggle("Camera", "Use this camera without asking each time", settings.allowRemoteCamera) { v ->
+                    update { it.copy(allowRemoteCamera = v) }
+                }
+            }
+
+            SectionHeader("Device watch")
+            Group {
+                Toggle("Low battery", "Alert when the other device drops to 15%", settings.watchLowBattery) { v ->
+                    update { it.copy(watchLowBattery = v) }
+                }
+                Toggle("Fully charged", "Alert when the other device reaches 100%", settings.watchCharged) { v ->
+                    update { it.copy(watchCharged = v) }
+                }
+                Toggle("Left behind", "Alert when the other device drops out of range unexpectedly", settings.watchLeftBehind) { v ->
+                    update { it.copy(watchLeftBehind = v) }
+                }
+            }
+
+            SectionHeader("Updates")
+            UpdatesGroup(settings) { block -> update(block) }
+
             SectionHeader("Connection")
             Group {
                 Toggle("Wi-Fi", "Fast link on the same network (discovered automatically)", settings.wifiTransport) { v ->
@@ -204,6 +250,71 @@ fun SettingsScreen() {
     // Save name when leaving the screen.
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) {
         if (nameField.isNotBlank() && nameField != name) app.prefs.setDeviceName(nameField.trim())
+    }
+}
+
+@Composable
+private fun UpdatesGroup(settings: SyncSettings, update: ((SyncSettings) -> SyncSettings) -> Unit) {
+    val app = KonnectApp.instance
+    val state by app.updater.state.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    Group {
+        ListItem(
+            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+            leadingContent = {
+                when (state) {
+                    is Updater.State.Checking, is Updater.State.Installing -> LoadingIndicator(Modifier.size(40.dp))
+                    is Updater.State.Downloading -> CircularWavyProgressIndicator(
+                        progress = { (state as Updater.State.Downloading).progress },
+                        modifier = Modifier.size(40.dp),
+                    )
+                    is Updater.State.Available -> Icon(Icons.Rounded.NewReleases, null, tint = MaterialTheme.colorScheme.primary)
+                    is Updater.State.Failed -> Icon(Icons.Rounded.ErrorOutline, null, tint = MaterialTheme.colorScheme.error)
+                    else -> Icon(Icons.Rounded.SystemUpdate, null)
+                }
+            },
+            headlineContent = {
+                Text(
+                    when (val s = state) {
+                        Updater.State.Idle -> "Konnect ${BuildConfig.VERSION_NAME}"
+                        Updater.State.Checking -> "Checking for updates…"
+                        is Updater.State.Downloading -> "Downloading update… ${(s.progress * 100).toInt()}%"
+                        is Updater.State.UpToDate -> "You're up to date"
+                        is Updater.State.Available -> "Konnect ${s.version} is ready"
+                        Updater.State.Installing -> "Installing…"
+                        is Updater.State.Failed -> "Couldn't check for updates"
+                    }
+                )
+            },
+            supportingContent = {
+                val s = state
+                Text(
+                    when (s) {
+                        is Updater.State.Available -> s.notes.lineSequence().filter { it.isNotBlank() }.take(3).joinToString("\n").ifBlank { "Tap Install to update" }
+                        is Updater.State.Failed -> s.message
+                        else -> "Installed: ${BuildConfig.VERSION_NAME} (${BuildConfig.FLAVOR}) · from GitHub Releases"
+                    },
+                    maxLines = 3,
+                )
+            },
+        )
+        Row(
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+        ) {
+            val busy = state is Updater.State.Checking || state is Updater.State.Downloading || state is Updater.State.Installing
+            OutlinedButton(onClick = { scope.launch { app.updater.check(true) } }, enabled = !busy) { Text("Check now") }
+            if (state is Updater.State.Available) {
+                Button(onClick = { app.updater.installDownloaded() }) { Text("Install") }
+            }
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.surface)
+        Toggle("Check automatically", "Look for new versions about twice a day", settings.autoUpdateCheck) { v ->
+            update { it.copy(autoUpdateCheck = v) }
+        }
+        Toggle("Include pre-releases", "Get beta builds before they're final", settings.includePrereleases) { v ->
+            update { it.copy(includePrereleases = v) }
+        }
     }
 }
 

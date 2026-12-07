@@ -8,7 +8,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.lifecycleScope
 import com.konnect.app.KonnectApp
+import com.konnect.app.update.Updater
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import com.konnect.app.service.KonnectService
 import com.konnect.app.ui.theme.KonnectTheme
 
@@ -26,6 +30,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         KonnectService.start(this)
         requestRuntimePermissions()
+        handleIntent(intent)
         setContent {
             KonnectTheme {
                 KonnectRoot()
@@ -33,9 +38,37 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        handleIntent(intent)
+    }
+
+    private fun handleIntent(intent: android.content.Intent?) {
+        intent?.getStringExtra(EXTRA_TAB)?.let { navRequests.value = it }
+        if (intent?.getStringExtra(EXTRA_ACTION) == ACTION_INSTALL_UPDATE) {
+            lifecycleScope.launch {
+                val updater = KonnectApp.instance.updater
+                if (updater.state.value !is Updater.State.Available) updater.check(userInitiated = true)
+                updater.installDownloaded()
+            }
+        }
+    }
+
     override fun onResume() {
         super.onResume()
-        KonnectApp.instance.monitor.refresh()
+        val app = KonnectApp.instance
+        app.monitor.refresh()
+        app.adb.autoConnect()
+        lifecycleScope.launch { app.updater.checkIfDue() }
+    }
+
+    companion object {
+        const val EXTRA_TAB = "tab"
+        const val EXTRA_ACTION = "action"
+        const val ACTION_INSTALL_UPDATE = "install_update"
+
+        /** Tab the UI should switch to ("devices", "notifications", "remote", "settings"). */
+        val navRequests = MutableStateFlow<String?>(null)
     }
 
     /**

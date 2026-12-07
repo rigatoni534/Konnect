@@ -31,6 +31,18 @@ data class SyncSettings(
     val allowRemoteControl: Boolean = true,
     val wifiTransport: Boolean = true,
     val bluetoothTransport: Boolean = true,
+    // Remote features: what the *other* device may do to this one. Off until you allow them
+    // (Konnect asks with a notification the first time).
+    val allowRemoteShell: Boolean = false,
+    val allowRemoteScreen: Boolean = false,
+    val allowRemoteCamera: Boolean = false,
+    // Device watch alerts about the other device.
+    val watchLowBattery: Boolean = true,
+    val watchCharged: Boolean = true,
+    val watchLeftBehind: Boolean = true,
+    // Updates
+    val autoUpdateCheck: Boolean = true,
+    val includePrereleases: Boolean = false,
 )
 
 class Prefs(context: Context) {
@@ -56,6 +68,19 @@ class Prefs(context: Context) {
     val settings: StateFlow<SyncSettings> = _settings.asStateFlow()
 
     fun identity() = SelfIdentity(deviceId, deviceName.value, kind)
+
+    var adbPaired: Boolean
+        get() = sp.getBoolean("adb_paired", false)
+        set(v) = sp.edit().putBoolean("adb_paired", v).apply()
+
+    /** Id of the newest release asset already checked by the updater. */
+    var lastSeenUpdateAsset: Long
+        get() = sp.getLong("update_asset", 0)
+        set(v) = sp.edit().putLong("update_asset", v).apply()
+
+    var lastUpdateCheck: Long
+        get() = sp.getLong("update_checked", 0)
+        set(v) = sp.edit().putLong("update_checked", v).apply()
 
     fun setDeviceName(name: String) {
         _deviceName.value = name

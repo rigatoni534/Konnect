@@ -107,7 +107,12 @@ class SecureChannel(
         )
         writeRaw(KonnectJson.encodeToString(Hello.serializer(), hello).toByteArray())
         val peer = KonnectJson.decodeFromString(Hello.serializer(), String(readRaw()))
-        if (peer.protocol != PROTOCOL_VERSION) throw IOException("Incompatible Konnect version on ${peer.name}")
+        if (peer.protocol != PROTOCOL_VERSION) {
+            throw IOException(
+                if (peer.protocol < PROTOCOL_VERSION) "Update Konnect on ${peer.name} to connect"
+                else "Update Konnect on this device to connect to ${peer.name}"
+            )
+        }
         if (peer.deviceId == self.deviceId) throw IOException("Can't connect to yourself")
 
         val peerPub = KeyFactory.getInstance("EC").generatePublic(X509EncodedKeySpec(peer.publicKey.unb64()))

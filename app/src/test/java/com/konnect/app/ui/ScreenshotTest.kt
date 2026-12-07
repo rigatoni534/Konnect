@@ -82,4 +82,42 @@ class ScreenshotTest {
         compose.setContent { KonnectTheme { KonnectRoot() } }
         shoot("04_chromebook_wide")
     }
+
+    private fun connectPhoneWithAdb() {
+        flow<LinkState>("_state").value =
+            LinkState.Connected("ph-1", "Pixel 9", DeviceKind.PHONE, TransportKind.WIFI)
+        flow<DeviceStatus?>("_remoteStatus").value = DeviceStatus(
+            name = "Pixel 9", kind = DeviceKind.PHONE, batteryPercent = 54, charging = false,
+            wifiOn = true, bluetoothOn = true, network = "Wi-Fi", dndOn = false, mediaVolume = 0.6f,
+            mobileDataOn = true, airplaneOn = false, locationOn = true, brightness = 0.7f, adbConnected = true,
+            caps = Capabilities(
+                torch = true, ringer = true, directWifi = true, directBluetooth = true, dnd = true,
+                telephony = true, camera = true, adbSupported = true,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h1700dp-xxhdpi")
+    fun adbControls() {
+        connectPhoneWithAdb()
+        compose.setContent { KonnectTheme { KonnectRoot() } }
+        shoot("05_adb_controls")
+    }
+
+    @Test
+    fun remoteTab() {
+        connectPhoneWithAdb()
+        MainActivity.navRequests.value = "remote"
+        compose.setContent { KonnectTheme { KonnectRoot() } }
+        shoot("06_remote")
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h2200dp-xxhdpi")
+    fun settings() {
+        MainActivity.navRequests.value = "settings"
+        compose.setContent { KonnectTheme { KonnectRoot() } }
+        shoot("07_settings")
+    }
 }

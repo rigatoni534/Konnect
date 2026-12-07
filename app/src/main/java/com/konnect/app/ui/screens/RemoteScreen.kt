@@ -1,0 +1,620 @@
+package com.konnect.app.ui.screens
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.Cameraswitch
+import androidx.compose.material.icons.rounded.Circle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Lan
+import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.PowerSettingsNew
+import androidx.compose.material.icons.rounded.ScreenShare
+import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material.icons.rounded.Videocam
+import androidx.compose.material.icons.rounded.VolumeDown
+import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.CropSquare
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonGroup
+import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LargeFloatingActionButton
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.toShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.konnect.app.KonnectApp
+import com.konnect.app.adb.AdbState
+import com.konnect.app.core.LinkState
+import com.konnect.app.core.Packet
+import com.konnect.app.core.ScreenInputType
+import com.konnect.app.ui.components.SectionHeader
+import kotlinx.coroutines.launch
+
+private enum class RemoteView { HOME, SCREEN, CAMERA, TERMINAL }
+
+@Composable
+fun RemoteScreen() {
+    var view by rememberSaveable { mutableStateOf(RemoteView.HOME) }
+    BackHandler(view != RemoteView.HOME) { view = RemoteView.HOME }
+    when (view) {
+        RemoteView.HOME -> RemoteHome { view = it }
+        RemoteView.SCREEN -> ScreenViewer { view = RemoteView.HOME }
+        RemoteView.CAMERA -> CameraViewer { view = RemoteView.HOME }
+        RemoteView.TERMINAL -> TerminalView { view = RemoteView.HOME }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Home: features + ADB setup
+// ---------------------------------------------------------------------------------------------
+
+@Composable
+private fun RemoteHome(open: (RemoteView) -> Unit) {
+    val app = KonnectApp.instance
+    val state by app.connection.state.collectAsStateWithLifecycle()
+    val remote by app.connection.remoteStatus.collectAsStateWithLifecycle()
+    val peer = (state as? LinkState.Connected)?.name
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        Column(
+            Modifier.widthIn(max = 760.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(Modifier.padding(start = 4.dp, top = 8.dp)) {
+                Text("Remote", style = MaterialTheme.typography.displaySmall)
+                Text(
+                    peer?.let { "Control $it" } ?: "Connect a device to use remote features",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            val peerAdb = remote?.adbConnected == true
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                FeatureCard(
+                    Icons.Rounded.ScreenShare, "Screen", if (peerAdb) "View & control" else "Needs ADB on ${peer ?: "it"}",
+                    MaterialShapes.Cookie9Sided, enabled = peer != null, modifier = Modifier.weight(1f),
+                ) { open(RemoteView.SCREEN) }
+                FeatureCard(
+                    Icons.Rounded.Videocam, "Camera", if (remote?.caps?.camera == false) "No camera" else "Live view & photos",
+                    MaterialShapes.Sunny, enabled = peer != null, modifier = Modifier.weight(1f),
+                ) { open(RemoteView.CAMERA) }
+            }
+            FeatureCard(
+                Icons.Rounded.Terminal, "Terminal", "Run ADB shell commands on either device",
+                MaterialShapes.Pill, enabled = true, modifier = Modifier.fillMaxWidth(),
+            ) { open(RemoteView.TERMINAL) }
+
+            SectionHeader("ADB on this device")
+            SelfAdbCard()
+
+            if (peer != null) {
+                SectionHeader("Direct wireless ADB to $peer")
+                DirectAdbCard(peer)
+            }
+            Spacer(Modifier.size(24.dp))
+        }
+    }
+}
+
+@Composable
+private fun FeatureCard(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    shape: androidx.graphics.shapes.RoundedPolygon,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Card(
+        onClick = onClick,
+        enabled = enabled,
+        shape = MaterialTheme.shapes.extraLarge,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+        modifier = modifier,
+    ) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Surface(shape = shape.toShape(), color = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(52.dp)) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(icon, null, tint = MaterialTheme.colorScheme.onSecondary)
+                }
+            }
+            Text(title, style = MaterialTheme.typography.titleLarge)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+private fun SelfAdbCard() {
+    val app = KonnectApp.instance
+    val adb = app.adb
+    val state by adb.self.state.collectAsStateWithLifecycle()
+    val pairing by adb.pairingStatus.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    var showManual by rememberSaveable { mutableStateOf(false) }
+    var port by rememberSaveable { mutableStateOf("") }
+    var code by rememberSaveable { mutableStateOf("") }
+
+    Card(
+        shape = MaterialTheme.shapes.extraLarge,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (!adb.selfSupported) {
+                Text("Not available here", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "In-app ADB uses Android's Wireless debugging (Android 11+ phones and tablets). Android apps on " +
+                        "ChromeOS can't reach the Chromebook's own ADB, but this Chromebook can still control your " +
+                        "phone: set up ADB on the phone, or use Direct wireless ADB below.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                return@Column
+            }
+            val (title, color) = when (val s = state) {
+                is AdbState.Connected -> "Connected to adbd (port ${s.port})" to MaterialTheme.colorScheme.primary
+                AdbState.Connecting -> "Connecting…" to MaterialTheme.colorScheme.tertiary
+                is AdbState.Failed -> s.message to MaterialTheme.colorScheme.error
+                AdbState.Disconnected -> (if (app.prefs.adbPaired) "Paired, not connected" else "Not set up") to MaterialTheme.colorScheme.onSurfaceVariant
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Circle, null, tint = color, modifier = Modifier.size(12.dp))
+                Spacer(Modifier.size(8.dp))
+                Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                if (state == AdbState.Connecting) LoadingIndicator(Modifier.size(32.dp))
+            }
+            Text(
+                "With ADB, Konnect can switch Wi-Fi, Bluetooth, mobile data and airplane mode directly, lock the " +
+                    "screen and let your other device view and control this screen. Nothing leaves your devices.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            pairing?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                if (state !is AdbState.Connected) {
+                    Button(onClick = { adb.startPairingFlow() }) { Text(if (app.prefs.adbPaired) "Pair again" else "Pair") }
+                    if (app.prefs.adbPaired) FilledTonalButton(onClick = { scope.launch { adb.connectSelf() } }) { Text("Connect") }
+                } else {
+                    FilledTonalButton(onClick = { scope.launch { adb.self.disconnect() } }) { Text("Disconnect") }
+                    TextButton(onClick = { scope.launch { adb.forgetSelf() } }) { Text("Forget") }
+                }
+                TextButton(onClick = { showManual = !showManual }) { Text("Enter code manually") }
+            }
+            if (showManual) {
+                Text(
+                    "Wireless debugging → Pair device with pairing code shows \"IP address & Port\" and a code. " +
+                        "Enter the port number (after the colon) and the code.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        port, { port = it.filter(Char::isDigit) }, label = { Text("Port") }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f),
+                    )
+                    OutlinedTextField(
+                        code, { code = it.filter(Char::isDigit) }, label = { Text("Code") }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f),
+                    )
+                    Button(
+                        enabled = port.isNotBlank() && code.length >= 6,
+                        onClick = { scope.launch { adb.pairSelf(port.toInt(), code) } },
+                    ) { Text("Pair") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DirectAdbCard(peer: String) {
+    val app = KonnectApp.instance
+    val other by app.adb.other.collectAsStateWithLifecycle()
+    val otherState = other?.state?.collectAsStateWithLifecycle()?.value
+    val scope = rememberCoroutineScope()
+    val paired by app.prefs.paired.collectAsStateWithLifecycle()
+    val suggestedHost = paired.firstOrNull { it.name == peer }?.lastHost.orEmpty()
+    var host by rememberSaveable { mutableStateOf(suggestedHost) }
+    var pairPort by rememberSaveable { mutableStateOf("") }
+    var code by rememberSaveable { mutableStateOf("") }
+    var connectPort by rememberSaveable { mutableStateOf("") }
+
+    Card(
+        shape = MaterialTheme.shapes.extraLarge,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                "Connect this device's ADB straight to $peer's Wireless debugging (like `adb connect`). " +
+                    "Usually not needed: the Terminal can already run commands on $peer through Konnect.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            when (otherState) {
+                is AdbState.Connected -> Text("Connected to ${otherState.host}:${otherState.port}", color = MaterialTheme.colorScheme.primary)
+                is AdbState.Failed -> Text(otherState.message, color = MaterialTheme.colorScheme.error)
+                AdbState.Connecting -> Text("Connecting…")
+                else -> Unit
+            }
+            OutlinedTextField(host, { host = it.trim() }, label = { Text("$peer's IP address") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(pairPort, { pairPort = it.filter(Char::isDigit) }, label = { Text("Pairing port") }, singleLine = true, modifier = Modifier.weight(1f))
+                OutlinedTextField(code, { code = it.filter(Char::isDigit) }, label = { Text("Pairing code") }, singleLine = true, modifier = Modifier.weight(1f))
+            }
+            OutlinedTextField(
+                connectPort, { connectPort = it.filter(Char::isDigit) },
+                label = { Text("Connect port (blank = find automatically)") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    enabled = host.isNotBlank() && otherState !is AdbState.Connecting,
+                    onClick = {
+                        scope.launch {
+                            app.adb.connectOther(host, connectPort.toIntOrNull(), pairPort.toIntOrNull(), code.ifBlank { null })
+                                .onFailure { app.connection.postMessage("Direct ADB: ${it.message}") }
+                                .onSuccess { app.connection.postMessage("Connected to $peer's ADB") }
+                        }
+                    },
+                ) {
+                    Icon(Icons.Rounded.Lan, null, Modifier.size(18.dp))
+                    Spacer(Modifier.size(8.dp))
+                    Text(if (pairPort.isNotBlank()) "Pair & connect" else "Connect")
+                }
+                if (other != null) OutlinedButton(onClick = { app.adb.disconnectOther() }) { Text("Disconnect") }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Screen viewer
+// ---------------------------------------------------------------------------------------------
+
+@Composable
+private fun ScreenViewer(close: () -> Unit) {
+    val app = KonnectApp.instance
+    val viewer = app.remoteViewer
+    val frame by viewer.screen.collectAsStateWithLifecycle()
+    val active by viewer.screenActive.collectAsStateWithLifecycle()
+    val state by app.connection.state.collectAsStateWithLifecycle()
+    val peer = (state as? LinkState.Connected)?.name ?: "the other device"
+    var text by rememberSaveable { mutableStateOf("") }
+
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        viewer.startScreen()
+        onDispose { viewer.stopScreen() }
+    }
+
+    fun key(k: String) = viewer.input(Packet.ScreenInput(ScreenInputType.KEY, key = k))
+
+    ViewerScaffold("$peer's screen", close) {
+        Box(
+            Modifier.weight(1f).fillMaxWidth().clip(MaterialTheme.shapes.large).background(Color.Black),
+            contentAlignment = Alignment.Center,
+        ) {
+            val f = frame
+            if (f == null) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    LoadingIndicator(Modifier.size(64.dp))
+                    Text(if (active) "Waiting for $peer…" else "Not sharing", color = Color.White)
+                }
+            } else {
+                var size by remember { mutableStateOf(IntSize.Zero) }
+                Image(
+                    f.image, contentDescription = "$peer's screen", contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .aspectRatio(f.image.width.toFloat() / f.image.height)
+                        .onSizeChanged { size = it }
+                        .pointerInput(f.image.width, f.image.height) {
+                            detectTapGestures(
+                                onTap = { o -> viewer.input(Packet.ScreenInput(ScreenInputType.TAP, o.x / size.width, o.y / size.height)) },
+                                onLongPress = { o -> viewer.input(Packet.ScreenInput(ScreenInputType.LONG_PRESS, o.x / size.width, o.y / size.height)) },
+                            )
+                        }
+                        .pointerInput(f.image.width, f.image.height) {
+                            var start = Offset.Zero
+                            var end = Offset.Zero
+                            var t0 = 0L
+                            detectDragGestures(
+                                onDragStart = { start = it; end = it; t0 = System.currentTimeMillis() },
+                                onDrag = { change, _ -> end = change.position },
+                                onDragEnd = {
+                                    viewer.input(
+                                        Packet.ScreenInput(
+                                            ScreenInputType.SWIPE,
+                                            start.x / size.width, start.y / size.height, end.x / size.width, end.y / size.height,
+                                            durationMs = (System.currentTimeMillis() - t0).toInt(),
+                                        )
+                                    )
+                                },
+                            )
+                        },
+                )
+            }
+        }
+        // Expressive button group for navigation keys.
+        ButtonGroup(
+            overflowIndicator = { ButtonGroupDefaults.OverflowIndicator(it) },
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            clickableItem({ key("BACK") }, "Back", { Icon(Icons.AutoMirrored.Rounded.ArrowBack, null) }, weight = 1f)
+            clickableItem({ key("HOME") }, "Home", { Icon(Icons.Rounded.Home, null) }, weight = 1f)
+            clickableItem({ key("APP_SWITCH") }, "Recents", { Icon(Icons.Rounded.CropSquare, null) }, weight = 1f)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            FilledIconButton(onClick = { key("POWER") }) { Icon(Icons.Rounded.PowerSettingsNew, "Power") }
+            FilledIconButton(onClick = { key("VOLUME_DOWN") }) { Icon(Icons.Rounded.VolumeDown, "Volume down") }
+            FilledIconButton(onClick = { key("VOLUME_UP") }) { Icon(Icons.Rounded.VolumeUp, "Volume up") }
+            OutlinedTextField(
+                text, { text = it }, placeholder = { Text("Type on $peer") }, singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                keyboardActions = KeyboardActions(onSend = {
+                    viewer.input(Packet.ScreenInput(ScreenInputType.TEXT, text = text)); text = ""
+                }),
+                modifier = Modifier.weight(1f),
+            )
+            IconButton(onClick = { viewer.input(Packet.ScreenInput(ScreenInputType.TEXT, text = text)); text = "" }) {
+                Icon(Icons.AutoMirrored.Rounded.Send, "Send text")
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Camera viewer
+// ---------------------------------------------------------------------------------------------
+
+@Composable
+private fun CameraViewer(close: () -> Unit) {
+    val app = KonnectApp.instance
+    val viewer = app.remoteViewer
+    val frame by viewer.camera.collectAsStateWithLifecycle()
+    val photo by viewer.lastPhoto.collectAsStateWithLifecycle()
+    val active by viewer.cameraActive.collectAsStateWithLifecycle()
+    val state by app.connection.state.collectAsStateWithLifecycle()
+    val peer = (state as? LinkState.Connected)?.name ?: "the other device"
+    var front by rememberSaveable { mutableStateOf(false) }
+
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        viewer.startCamera(front)
+        onDispose { viewer.stopCamera() }
+    }
+
+    ViewerScaffold("$peer's camera", close) {
+        Box(
+            Modifier.weight(1f).fillMaxWidth().clip(MaterialTheme.shapes.extraLarge).background(Color.Black),
+            contentAlignment = Alignment.Center,
+        ) {
+            val f = frame
+            if (f == null) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LoadingIndicator(Modifier.size(64.dp))
+                    Text(if (active) "Starting $peer's camera…" else "Camera stopped", color = Color.White)
+                    if (!active) Button(onClick = { viewer.startCamera(front) }) { Text("Try again") }
+                }
+            } else {
+                Image(f, "$peer's camera", contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+            }
+            photo?.let {
+                Image(
+                    it, "Last photo", contentScale = ContentScale.Crop,
+                    modifier = Modifier.align(Alignment.BottomStart).padding(12.dp).size(72.dp).clip(RoundedCornerShape(18.dp)),
+                )
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            FilledIconButton(onClick = { front = !front; viewer.startCamera(front) }, modifier = Modifier.size(56.dp)) {
+                Icon(Icons.Rounded.Cameraswitch, "Switch camera")
+            }
+            LargeFloatingActionButton(
+                onClick = { viewer.takePhoto() },
+                shape = MaterialShapes.Cookie9Sided.toShape(),
+                containerColor = MaterialTheme.colorScheme.primary,
+            ) { Icon(Icons.Rounded.PhotoCamera, "Take photo", Modifier.size(36.dp)) }
+            FilledIconButton(onClick = { close() }, modifier = Modifier.size(56.dp)) {
+                Icon(Icons.Rounded.Close, "Stop")
+            }
+        }
+        Text(
+            "Photos are saved to Pictures/Konnect on this device. $peer shows that its camera is being shared.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Terminal
+// ---------------------------------------------------------------------------------------------
+
+private data class TermLine(val text: String, val kind: Int) // 0 = command, 1 = output, 2 = error
+
+@Composable
+private fun TerminalView(close: () -> Unit) {
+    val app = KonnectApp.instance
+    val state by app.connection.state.collectAsStateWithLifecycle()
+    val other by app.adb.other.collectAsStateWithLifecycle()
+    val peer = (state as? LinkState.Connected)?.name
+    var target by rememberSaveable { mutableStateOf(if (app.adb.selfSupported) 0 else 1) } // 0 self, 1 peer via Konnect, 2 direct
+    var command by rememberSaveable { mutableStateOf("") }
+    val lines = remember { mutableStateListOf<TermLine>() }
+    var running by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val list = rememberLazyListState()
+
+    fun run(cmd: String) {
+        if (cmd.isBlank() || running) return
+        val where = when (target) { 0 -> "this device"; 1 -> peer ?: "other"; else -> other?.label ?: "direct" }
+        lines += TermLine("[$where] $ $cmd", 0)
+        running = true
+        scope.launch {
+            val r = when (target) {
+                0 -> runCatching { app.adb.self.shell(cmd, 60_000) }.getOrElse { com.konnect.app.adb.ShellResult(it.message ?: "ADB not connected", -1) }
+                1 -> app.remoteViewer.runRemoteShell(cmd)
+                else -> other?.let { c -> runCatching { c.shell(cmd, 60_000) }.getOrElse { com.konnect.app.adb.ShellResult(it.message ?: "Failed", -1) } }
+                    ?: com.konnect.app.adb.ShellResult("Direct ADB isn't connected", -1)
+            }
+            if (r.output.isNotEmpty()) lines += TermLine(r.output.take(20_000), if (r.ok) 1 else 2)
+            if (!r.ok) lines += TermLine("exit ${r.exitCode}", 2)
+            running = false
+            list.animateScrollToItem(maxOf(0, lines.size - 1))
+        }
+    }
+
+    ViewerScaffold("Terminal", close) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
+            val options = buildList {
+                add(0 to "This device")
+                if (peer != null) add(1 to peer)
+                if (other != null) add(2 to "Direct ADB")
+            }
+            options.forEachIndexed { i, (id, label) ->
+                ToggleButton(
+                    checked = target == id,
+                    onCheckedChange = { target = id },
+                    shapes = when (i) {
+                        0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                        options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                        else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                    },
+                    modifier = Modifier.weight(1f),
+                ) { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            }
+        }
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+            shape = MaterialTheme.shapes.large,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+        ) {
+            LazyColumn(state = list, modifier = Modifier.padding(12.dp)) {
+                if (lines.isEmpty()) item {
+                    Text(
+                        "Commands run through ADB with shell permissions. Try a quick command below.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                items(lines) { l ->
+                    Text(
+                        l.text,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 13.sp,
+                        color = when (l.kind) {
+                            0 -> MaterialTheme.colorScheme.primary
+                            2 -> MaterialTheme.colorScheme.error
+                            else -> MaterialTheme.colorScheme.onSurface
+                        },
+                        modifier = Modifier.padding(vertical = 2.dp),
+                    )
+                }
+                if (running) item { LoadingIndicator(Modifier.size(32.dp)) }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+            listOf(
+                "getprop ro.product.model", "dumpsys battery", "cmd wifi status", "wm size",
+                "pm list packages -3", "settings get system screen_brightness",
+            ).forEach { q -> AssistChip(onClick = { run(q) }, label = { Text(q, fontFamily = FontFamily.Monospace) }) }
+            TextButton(onClick = { lines.clear() }) { Text("Clear") }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                command, { command = it },
+                placeholder = { Text("adb shell command") },
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                keyboardActions = KeyboardActions(onSend = { run(command); command = "" }),
+                modifier = Modifier.weight(1f),
+            )
+            FilledIconButton(onClick = { run(command); command = "" }, enabled = !running, modifier = Modifier.size(56.dp)) {
+                Icon(Icons.AutoMirrored.Rounded.Send, "Run")
+            }
+        }
+    }
+}
+
+@Composable
+private fun ViewerScaffold(title: String, close: () -> Unit, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        Column(
+            Modifier.widthIn(max = 900.dp).fillMaxSize().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = close) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
+                Text(title, style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            content()
+        }
+    }
+}

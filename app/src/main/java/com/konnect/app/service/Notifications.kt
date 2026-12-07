@@ -18,6 +18,7 @@ import com.konnect.app.clip.SendClipboardActivity
 import com.konnect.app.core.MirroredNotification
 import com.konnect.app.core.unb64
 import com.konnect.app.ui.MainActivity
+import com.konnect.app.ui.widget.RingBitmap
 
 object Notifications {
     const val CHANNEL_SERVICE = "service"
@@ -62,23 +63,62 @@ object Notifications {
         PendingIntent.FLAG_IMMUTABLE,
     )
 
-    fun serviceNotification(context: Context, title: String, text: String): Notification {
+    /**
+     * The always-on status notification. When connected it is colorized and shows the other
+     * device's battery as a wavy ring icon plus a progress bar (Android 16's ProgressStyle).
+     */
+    fun serviceNotification(
+        context: Context,
+        title: String,
+        text: String,
+        battery: Int? = null,
+        charging: Boolean = false,
+        connected: Boolean = false,
+    ): Notification {
         val sendClip = PendingIntent.getActivity(
             context, 10,
             Intent(context, SendClipboardActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_IMMUTABLE,
         )
-        return NotificationCompat.Builder(context, CHANNEL_SERVICE)
+        val brand = 0xFF4F3FCC.toInt()
+        val b = NotificationCompat.Builder(context, CHANNEL_SERVICE)
             .setSmallIcon(R.drawable.ic_stat_konnect)
             .setContentTitle(title)
             .setContentText(text)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
+            .setColor(brand)
             .setContentIntent(openApp(context))
-            .addAction(0, "Send clipboard", sendClip)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-            .build()
+        if (connected) {
+            b.setColorized(true)
+            b.addAction(0, "Send clipboard", sendClip)
+            val find = PendingIntent.getBroadcast(
+                context, 11,
+                Intent(context, ActionReceiver::class.java).setAction(ActionReceiver.ACTION_FIND_REMOTE),
+                PendingIntent.FLAG_IMMUTABLE,
+            )
+            b.addAction(0, "Find device", find)
+        }
+        if (connected && battery != null && battery >= 0) {
+            b.setLargeIcon(
+                RingBitmap.render(battery, charging, 192, indicator = 0xFFFFFFFF.toInt(), track = 0x55FFFFFF, text = 0xFFFFFFFF.toInt())
+            )
+            val color = when {
+                charging -> 0xFF7AD9A1.toInt()
+                battery <= 15 -> 0xFFFF8A80.toInt()
+                else -> 0xFFC6BFFF.toInt()
+            }
+            b.setStyle(
+                NotificationCompat.ProgressStyle()
+                    .setStyledByProgress(true)
+                    .setProgress(battery)
+                    .addProgressSegment(NotificationCompat.ProgressStyle.Segment(100).setColor(color))
+            )
+            b.setShortCriticalText("$battery%")
+        }
+        return b.build()
     }
 
     fun pairingRequest(context: Context, deviceName: String, code: String) {

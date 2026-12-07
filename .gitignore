@@ -7,3 +7,8 @@ local.properties
 captures/
 .DS_Store
 dist/
+
+# Signing keys stay out of git
+signing/
+*.keystore
+*.jks

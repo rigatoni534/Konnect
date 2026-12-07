@@ -8,6 +8,10 @@ One Android app runs on both devices: Chromebooks run Android apps from the Play
 |---|---|---|
 | ![](docs/screenshots/02_connected.png) | ![](docs/screenshots/03_pairing_code.png) | ![](docs/screenshots/04_chromebook_wide.png) |
 
+| Controls with ADB | Remote | Settings |
+|---|---|---|
+| ![](docs/screenshots/05_adb_controls.png) | ![](docs/screenshots/06_remote.png) | ![](docs/screenshots/07_settings.png) |
+
 ## Features
 
 | | |
@@ -16,6 +20,11 @@ One Android app runs on both devices: Chromebooks run Android apps from the Play
 | **Notification sharing** | Notifications from each device show up on the other, both in the shade and in the app. Dismissing one on either device dismisses it on both. |
 | **Battery & status** | Battery %, charging state, temperature, network, Wi-Fi/Bluetooth/DND state and volume, updated live. |
 | **Quick controls (either device)** | Wi-Fi, Bluetooth, Do Not Disturb, flashlight, ringer mode, media play/pause/next/previous, media volume, find my device (rings 30 s even on silent), internet panel. |
+| **Wireless ADB (new in 2.0)** | Konnect pairs with the phone's own *Wireless debugging* service (from a notification, no computer needed). With ADB it switches Wi-Fi, Bluetooth, mobile data, airplane mode, location and brightness directly, and can lock or wake the screen. You can also connect one device's ADB straight to the other (`adb pair` / `adb connect`). |
+| **Remote (new in 2.0)** | **Screen:** watch and control the other device (tap, long-press, swipe, Back/Home/Recents, typing). **Camera:** live view of the other device's camera; take full-resolution photos that are saved to *Pictures/Konnect*. **Terminal:** run shell commands on this device, on the other one through Konnect, or over direct ADB. Each feature needs consent on the device being controlled ("Allow once" for 15 min, or "Always allow" in Settings → Remote access). |
+| **Device watch (new in 2.0)** | Alerts when the other device's battery is low (15%) or full, and when it drops out of range unexpectedly (left behind). |
+| **Widget & notifications (new in 2.0)** | A Material 3 Expressive home-screen widget with a wavy battery ring, plus Send clipboard / Find buttons when it's wide enough. The ongoing notification shows the other device's battery as a live progress notification (Android 16 progress style), with Send clipboard and Find device buttons. |
+| **Auto-update (new in 2.0)** | Checks GitHub Releases about twice a day (and when you open the app), downloads the APK for your build, and installs it with one tap. |
 | **Transports** | Wi-Fi (TCP + mDNS discovery, or a manual IP) with automatic fallback to Bluetooth RFCOMM. Reconnects automatically. |
 | **Security** | ECDH P-256 key exchange, then a 6-digit code you compare on both screens (like Bluetooth pairing), then AES-256-GCM on every message. |
 
@@ -35,6 +44,14 @@ You need JDK 17+ and the Android SDK (compile SDK 37.2).
 ```
 
 APKs are written to `app/build/outputs/apk/<flavor>/debug/`. Install on the phone with `adb install`. On the Chromebook, turn on *Settings → Apps → Google Play Store → Manage Android preferences → Developer options → ADB debugging* (or Linux + adb) and install the same APK.
+
+### Publishing an update
+
+The in-app updater looks at this repository's GitHub Releases. Attach the release APKs named exactly **`Konnect-standard.apk`** and **`Konnect-direct.apk`**, and give each new release a higher `versionCode` (in `app/build.gradle.kts`). Tag names don't matter. Releases marked *pre-release* only reach people who turned on *Include pre-releases*. Updates only install over the previous version when signed with the same key. The key is kept out of git: put it at `signing/konnect.keystore` (or set `KONNECT_KEYSTORE`, plus `KONNECT_KEYSTORE_PASSWORD`, `KONNECT_KEY_ALIAS` and `KONNECT_KEY_PASSWORD` if they differ). Without it, builds use your local debug key.
+
+```bash
+./gradlew assembleStandardRelease assembleDirectRelease
+```
 
 Tests (pairing/crypto unit tests plus Robolectric screenshot tests):
 
@@ -56,6 +73,10 @@ Tests (pairing/crypto unit tests plus Robolectric screenshot tests):
 
 * **Clipboard reading:** Android only lets the app on screen read the clipboard (since Android 10). Konnect sends your clipboard automatically when you open or focus it. Otherwise use the **"Send clipboard"** Quick Settings tile, the button on Konnect's notification, or *Share → Send to Konnect*. Receiving always works in the background.
 * **ChromeOS:** a Chromebook has no flashlight or ringer, so those tiles are hidden. Whether Android-side Wi-Fi/Bluetooth changes reach ChromeOS depends on the ChromeOS version. If they don't, the system panel request still opens the right settings.
+* **Wireless ADB on yourself is phone-only.** Android apps on a Chromebook can't reach ChromeOS's own ADB, so on the Chromebook the Remote features that need ADB (screen control, terminal on the Chromebook) aren't available. The Chromebook can still control the phone, and the Chromebook's camera can still be shared.
+* **Wireless debugging needs Wi-Fi** and Android turns it off when Wi-Fi changes or after a reboot on some phones. Konnect reconnects automatically when it can. Setup: *Developer options → Wireless debugging → Pair device with pairing code*, then enter the code in Konnect's notification.
+* **Remote camera** opens a small camera screen on the shared device. Android blocks starting the camera from the background, so this works when Konnect is open there, when it can "Display over other apps", or when ADB is set up. Otherwise a notification asks you to tap to start.
+* **Both devices must run Konnect 2.0** (protocol 2). Konnect tells you to update if one is older.
 * A foreground "Konnect" notification stays visible while the link is kept alive. Android requires it for background connections.
 
 ## Code map
@@ -63,8 +84,11 @@ Tests (pairing/crypto unit tests plus Robolectric screenshot tests):
 ```
 core/      Protocol (packets), SecureChannel (handshake + AES-GCM), Transports (Wi-Fi/NSD, Bluetooth RFCOMM),
            ConnectionManager (pairing, reconnection, routing), Prefs
+adb/       AdbClient (libadb-android: pair, connect, shell, mDNS port discovery), AdbManager, key identity
+remote/    RemoteHost (runs shell/screen/camera requests with consent), RemoteViewer, RemoteCameraActivity (CameraX)
+update/    Updater (GitHub Releases + PackageInstaller), UpdateWorker
 device/    DeviceMonitor (battery/radios/sound), Controls (quick-control actions), FindMyDevice
 service/   KonnectService (foreground), NotificationMirrorService, Quick Settings tile, receivers
 clip/      SendClipboardActivity (invisible: reads clipboard while focused / share target)
-ui/        Compose + Material 3 Expressive screens, theme
+ui/        Compose + Material 3 Expressive screens, theme, Glance widget
 ```
