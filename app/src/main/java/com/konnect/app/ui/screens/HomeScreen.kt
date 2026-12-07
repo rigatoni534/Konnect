@@ -386,7 +386,11 @@ private fun DeviceHeroCard(link: LinkState.Connected, status: DeviceStatus?, mod
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 if (status != null && status.batteryPercent >= 0) {
-                    BatteryRing(status.batteryPercent, status.charging, size = 72.dp, showLabel = false)
+                    BatteryRing(
+                        status.batteryPercent, status.charging, size = 72.dp, showLabel = false,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        trackColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.18f),
+                    )
                     Column(Modifier.weight(1f)) {
                         Text("${status.batteryPercent}%", style = MaterialTheme.typography.displaySmallEmphasized)
                         Text(

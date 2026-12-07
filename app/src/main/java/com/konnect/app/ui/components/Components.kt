@@ -85,15 +85,19 @@ fun BatteryRing(
     modifier: Modifier = Modifier,
     size: Dp = 96.dp,
     showLabel: Boolean = true,
+    /** Override the arc color (e.g. onPrimaryContainer on a primaryContainer card). */
+    color: androidx.compose.ui.graphics.Color? = null,
+    trackColor: androidx.compose.ui.graphics.Color? = null,
 ) {
     val progress by animateFloatAsState(
         targetValue = (percent.coerceIn(0, 100)) / 100f,
         animationSpec = MaterialTheme.motionScheme.slowSpatialSpec(),
         label = "battery",
     )
-    val color = when {
+    val arc = when {
+        percent in 0..15 && !charging -> MaterialTheme.colorScheme.error
+        color != null -> color
         charging -> MaterialTheme.colorScheme.tertiary
-        percent in 0..15 -> MaterialTheme.colorScheme.error
         else -> MaterialTheme.colorScheme.primary
     }
     Box(
@@ -105,7 +109,16 @@ fun BatteryRing(
         CircularWavyProgressIndicator(
             progress = { progress },
             modifier = Modifier.size(size),
-            color = color,
+            color = arc,
+            trackColor = trackColor ?: androidx.compose.material3.WavyProgressIndicatorDefaults.trackColor,
+            stroke = androidx.compose.ui.graphics.drawscope.Stroke(
+                width = with(androidx.compose.ui.platform.LocalDensity.current) { (size / 12).toPx() },
+                cap = androidx.compose.ui.graphics.StrokeCap.Round,
+            ),
+            trackStroke = androidx.compose.ui.graphics.drawscope.Stroke(
+                width = with(androidx.compose.ui.platform.LocalDensity.current) { (size / 12).toPx() },
+                cap = androidx.compose.ui.graphics.StrokeCap.Round,
+            ),
             // Calm waves when idle, lively waves while charging.
             amplitude = { if (charging) 1f else 0.35f },
         )
@@ -115,10 +128,10 @@ fun BatteryRing(
                     if (percent >= 0) "$percent%" else "–",
                     style = MaterialTheme.typography.titleLargeEmphasized,
                 )
-                if (charging) Icon(Icons.Rounded.Bolt, null, Modifier.size(14.dp), tint = color)
+                if (charging) Icon(Icons.Rounded.Bolt, null, Modifier.size(14.dp), tint = arc)
             }
         } else if (charging) {
-            Icon(Icons.Rounded.Bolt, null, Modifier.size(size * 0.38f), tint = color)
+            Icon(Icons.Rounded.Bolt, null, Modifier.size(size * 0.38f), tint = arc)
         }
     }
 }
