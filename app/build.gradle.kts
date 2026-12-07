@@ -16,7 +16,7 @@ android {
         minSdk = 30
         targetSdk = 36
         versionCode = 5
-        versionName = "3.1.0"
+        versionName = "4.0.0"
     }
 
     // One fixed key for every build so installed copies can update in place (the auto-updater

@@ -38,7 +38,7 @@ data class SyncSettings(
     val allowRemoteCamera: Boolean = false,
     val allowRemoteMessages: Boolean = false,
     val allowRemotePhotos: Boolean = false,
-    // Konnect 3.1
+    // Konnect 4.0
     /** Tell the other device about incoming calls (phone only). */
     val shareCalls: Boolean = true,
     /** Accept files sent from the other device. */

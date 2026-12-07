@@ -64,7 +64,7 @@ fun formatBytes(bytes: Long): String {
 }
 
 /**
- * File transfers in both directions (Konnect 3.1). Receives FileStart/FileChunk/FileEnd/
+ * File transfers in both directions (Konnect 4.0). Receives FileStart/FileChunk/FileEnd/
  * FileCancel from ConnectionManager; [send] streams files to the other device.
  */
 class TransferManager(private val context: Context) {

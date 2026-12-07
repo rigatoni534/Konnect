@@ -12,7 +12,7 @@ const val PROTOCOL_VERSION = 2
  * Feature revision, sent in [Hello.revision]. Unlike [PROTOCOL_VERSION] it doesn't have to match:
  * packets (and enum values) added in a revision are only sent to peers that report at least that
  * revision. Older peers ignore the field and get 0.
- *  - 3: Konnect 3.1 (notification actions/replies, SMS, calls, files, now playing, gallery).
+ *  - 3: Konnect 4.0 (notification actions/replies, SMS, calls, files, now playing, gallery).
  */
 const val PROTOCOL_REVISION = 3
 
@@ -33,7 +33,7 @@ data class Hello(
     val publicKey: String,
     /** 16 random bytes, base64. */
     val nonce: String,
-    /** See [PROTOCOL_REVISION]. Peers older than Konnect 3.1 don't send it. */
+    /** See [PROTOCOL_REVISION]. Peers older than Konnect 4.0 don't send it. */
     val revision: Int = 0,
 )
 

@@ -1,4 +1,4 @@
-# Konnect 3.1
+# Konnect 4.0
 
 Texts, calls, files, photos, notification replies and now playing, plus a full Material 3 Expressive redesign.
 
@@ -22,7 +22,7 @@ Texts, calls, files, photos, notification replies and now playing, plus a full M
 Settings → Permissions has new rows for **Text messages & contacts**, **Phone** and **Photos**. Android only shows these when you tap them. If Android greys them out for a sideloaded APK, open *App info → ⋮ → Allow restricted settings* (the same as for notification access).
 
 ## Compatibility
-- Konnect 3.1 still connects to 3.0, but texts, calls, files, photos, replies and now playing need **3.1 on both devices**.
+- Konnect 4.0 still connects to 3.0, but texts, calls, files, photos, replies and now playing need **4.0 on both devices**.
 - Installs over 3.0 with the in-app updater.
 
 ## Downloads

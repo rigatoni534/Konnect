@@ -82,7 +82,7 @@ fun KonnectRoot() {
     val remoteStatus by app.connection.remoteStatus.collectAsStateWithLifecycle()
     val unreadTexts by app.smsViewer.unread.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(Tab.Devices) }
-    // Messages only makes sense when the other device is a phone running Konnect 3.1+.
+    // Messages only makes sense when the other device is a phone running Konnect 4.0+.
     val showMessages = (state as? LinkState.Connected)?.let { it.revision >= 3 } == true &&
         remoteStatus?.caps?.telephony == true
     val tabs = Tab.entries.filter { it != Tab.Messages || showMessages }

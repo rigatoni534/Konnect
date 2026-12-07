@@ -21,11 +21,11 @@ One Android app runs on both devices: Chromebooks run Android apps from the Play
 | | |
 |---|---|
 | **Clipboard sharing** | Copy on one device and paste on the other. Text from the other device goes straight into your clipboard. On a Chromebook that is the ChromeOS clipboard. |
-| **Notification sharing** | Notifications from each device show up on the other, both in the shade and in the app. Dismissing one on either device dismisses it on both. **New in 3.1:** reply to messages and use a notification's buttons (Mark as read, Archive, …) from the other device. |
-| **Messages (new in 3.1)** | Read and send the phone's text messages from the Chromebook: conversation list with search, chat view, two panes on wide windows. Needs SMS permission on the phone and its OK the first time. |
-| **Call alerts (new in 3.1)** | Incoming calls on the phone show on the other device with Silence and Decline, then a missed-call notification. |
-| **Files & photos (new in 3.1)** | Send files from the share menu (*Send to Konnect*) or the quick actions menu; they're saved to *Downloads/Konnect*. Browse the phone's photos from Remote → Photos and download the ones you pick to *Pictures/Konnect*. |
-| **Now playing (new in 3.1)** | Title, artist, album art, seek bar and controls for whatever plays on the other device, on the Devices tab and on bigger widgets. |
+| **Notification sharing** | Notifications from each device show up on the other, both in the shade and in the app. Dismissing one on either device dismisses it on both. **New in 4.0:** reply to messages and use a notification's buttons (Mark as read, Archive, …) from the other device. |
+| **Messages (new in 4.0)** | Read and send the phone's text messages from the Chromebook: conversation list with search, chat view, two panes on wide windows. Needs SMS permission on the phone and its OK the first time. |
+| **Call alerts (new in 4.0)** | Incoming calls on the phone show on the other device with Silence and Decline, then a missed-call notification. |
+| **Files & photos (new in 4.0)** | Send files from the share menu (*Send to Konnect*) or the quick actions menu; they're saved to *Downloads/Konnect*. Browse the phone's photos from Remote → Photos and download the ones you pick to *Pictures/Konnect*. |
+| **Now playing (new in 4.0)** | Title, artist, album art, seek bar and controls for whatever plays on the other device, on the Devices tab and on bigger widgets. |
 | **Battery & status** | Battery %, charging state, temperature, network, Wi-Fi/Bluetooth/DND state and volume, updated live. |
 | **Quick controls (either device)** | Wi-Fi, Bluetooth, Do Not Disturb, flashlight, ringer mode, media play/pause/next/previous, media volume, find my device (rings 30 s even on silent), internet panel. |
 | **Wireless ADB** | Konnect pairs with the phone's own *Wireless debugging* service (from a notification, no computer needed). With ADB it switches Wi-Fi, Bluetooth, mobile data, airplane mode, location and brightness directly, and can lock or wake the screen. You can also connect one device's ADB straight to the other (`adb pair` / `adb connect`). |
@@ -85,7 +85,7 @@ Tests (pairing/crypto unit tests plus Robolectric screenshot tests):
 * **Wireless ADB on yourself is phone-only.** Android apps on a Chromebook can't reach ChromeOS's own ADB, so on the Chromebook the Remote features that need ADB (screen control, terminal on the Chromebook) aren't available. The Chromebook can still control the phone, and the Chromebook's camera can still be shared.
 * **Wireless debugging needs Wi-Fi** and Android turns it off when Wi-Fi changes or after a reboot on some phones. Konnect reconnects automatically when it can. Setup: *Developer options → Wireless debugging → Pair device with pairing code*, then enter the code in Konnect's notification.
 * **Remote camera** opens a small camera screen on the shared device. Android blocks starting the camera from the background, so this works when Konnect is open there, when it can "Display over other apps", or when ADB is set up. Otherwise a notification asks you to tap to start.
-* **Both devices must run Konnect 2.0 or newer** (protocol 2). Newer versions still connect to older ones; texts, calls, files, photos, replies and now playing need 3.1 on both devices.
+* **Both devices must run Konnect 2.0 or newer** (protocol 2). Newer versions still connect to older ones; texts, calls, files, photos, replies and now playing need 4.0 on both devices.
 * **Texts and calls** come from the phone's own SMS and phone permissions. Konnect isn't your SMS app, so it can't mark texts as read, and MMS (pictures in texts) isn't shown. Declining a call uses an older Android API; if the phone ignores it, wireless ADB is used instead. On some phones Android greys out SMS/call permissions for sideloaded APKs: allow them in *App info → ⋮ → Allow restricted settings*.
 * A foreground "Konnect" notification stays visible while the link is kept alive. Android requires it for background connections.
 

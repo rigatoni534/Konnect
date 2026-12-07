@@ -37,7 +37,7 @@
     <!-- Remote camera, updater -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
-    <!-- Konnect 3.1: messages, calls, photo gallery (all asked for at runtime, phone side) -->
+    <!-- Konnect 4.0: messages, calls, photo gallery (all asked for at runtime, phone side) -->
     <uses-permission android:name="android.permission.READ_SMS" />
     <uses-permission android:name="android.permission.SEND_SMS" />
     <uses-permission android:name="android.permission.RECEIVE_SMS" />
@@ -176,7 +176,7 @@
                 android:resource="@xml/konnect_widget_info" />
         </receiver>
 
-        <!-- Konnect 3.1: files & gallery -->
+        <!-- Konnect 4.0: files & gallery -->
         <activity
             android:name=".clip.ShareToKonnectActivity"
             android:exported="true"
@@ -211,7 +211,7 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
-        <!-- Konnect 3.1: messages & calls -->
+        <!-- Konnect 4.0: messages & calls -->
         <receiver
             android:name=".telephony.CallActionReceiver"
             android:exported="false" />

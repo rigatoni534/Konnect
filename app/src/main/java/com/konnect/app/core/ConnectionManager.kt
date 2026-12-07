@@ -559,7 +559,7 @@ class ConnectionManager(
         return true
     }
 
-    /** The other device's feature revision (0 when disconnected or older than Konnect 3.1). */
+    /** The other device's feature revision (0 when disconnected or older than Konnect 4.0). */
     val peerRevision: Int get() = active?.peer?.revision ?: 0
 
     /** True when connected to a device that understands packets from revision [rev]. */

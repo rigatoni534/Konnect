@@ -43,7 +43,7 @@ class KonnectApp : Application() {
     lateinit var updater: Updater
         private set
 
-    // Konnect 3.1 features. Each handles its own packets; ConnectionManager routes to them.
+    // Konnect 4.0 features. Each handles its own packets; ConnectionManager routes to them.
     lateinit var transfers: TransferManager
         private set
     lateinit var galleryHost: GalleryHost

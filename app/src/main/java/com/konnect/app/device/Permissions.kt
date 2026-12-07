@@ -6,7 +6,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.content.ContextCompat
 
-/** Runtime permissions used by the Konnect 3.1 features, and whether they're granted. */
+/** Runtime permissions used by the Konnect 4.0 features, and whether they're granted. */
 object Permissions {
     /** Read and send texts; contacts for names. */
     val SMS = arrayOf(
