@@ -45,6 +45,7 @@ internal object FileStore {
         else createLegacy(context, clean, image)
     }
 
+    @androidx.annotation.RequiresApi(29)
     private fun createMediaStore(context: Context, name: String, mime: String, image: Boolean): FileTarget {
         val resolver = context.contentResolver
         val collection = if (image) MediaStore.Images.Media.EXTERNAL_CONTENT_URI else MediaStore.Downloads.EXTERNAL_CONTENT_URI
