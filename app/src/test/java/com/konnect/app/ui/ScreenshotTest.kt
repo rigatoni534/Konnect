@@ -120,4 +120,43 @@ class ScreenshotTest {
         compose.setContent { KonnectTheme { KonnectRoot() } }
         shoot("07_settings")
     }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-night-xxhdpi")
+    fun devicesConnectedDark() {
+        connectPhoneWithAdb()
+        compose.setContent { KonnectTheme { KonnectRoot() } }
+        shoot("20_devices_connected_dark")
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h1500dp-xxhdpi")
+    fun devicesConnectedPhoneLight() {
+        connectPhoneWithAdb()
+        compose.setContent { KonnectTheme { KonnectRoot() } }
+        shoot("21_devices_connected_light")
+    }
+
+    @Test
+    @Config(qualifiers = "w1100dp-h900dp-mdpi")
+    fun devicesWideChromebook() {
+        connectPhoneWithAdb()
+        compose.setContent { KonnectTheme { KonnectRoot() } }
+        shoot("22_devices_wide")
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-night-xxhdpi")
+    fun devicesDiscoveryDark() {
+        compose.setContent { KonnectTheme { KonnectRoot() } }
+        shoot("23_devices_discovery_dark")
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-night-xxhdpi")
+    fun pairingDialogDark() {
+        flow<LinkState>("_state").value = LinkState.Pairing("Pixel 9", DeviceKind.PHONE, "482913", true)
+        compose.setContent { KonnectTheme { KonnectRoot() } }
+        shoot("24_pairing_dialog_dark")
+    }
 }

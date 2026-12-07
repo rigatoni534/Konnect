@@ -28,6 +28,9 @@ import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.animation.animateContentSize
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -85,13 +88,13 @@ internal fun TransfersCardContent(
 ) {
     if (list.isEmpty()) return
     Card(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec()),
         shape = MaterialTheme.shapes.extraLarge,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
     ) {
         Column(Modifier.padding(vertical = 8.dp)) {
             Text(
-                "File transfers", style = MaterialTheme.typography.titleMedium,
+                "File transfers", style = MaterialTheme.typography.titleMediumEmphasized,
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
             )
             list.forEach { t -> TransferRow(t, onCancel, onOpen) }
@@ -120,7 +123,11 @@ private fun TransferRow(t: Transfer, onCancel: (Long) -> Unit, onOpen: (Transfer
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Surface(
-            shape = CircleShape,
+            shape = when (t.state) {
+                TransferState.DONE -> MaterialShapes.Cookie9Sided.toShape()
+                TransferState.FAILED -> MaterialShapes.Sunny.toShape()
+                else -> CircleShape
+            },
             color = when (t.state) {
                 TransferState.FAILED -> c.errorContainer
                 TransferState.DONE -> c.tertiaryContainer

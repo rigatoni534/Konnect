@@ -13,7 +13,17 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.AlertDialog
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.rounded.Laptop
+import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ContainedLoadingIndicator
+import androidx.compose.material3.SegmentedListItem
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.konnect.app.ui.components.segmentedColors
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -82,8 +92,12 @@ fun PairSection() {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            LoadingIndicator(Modifier.size(72.dp))
-            Text("Searching for devices", style = MaterialTheme.typography.headlineSmall)
+            DiscoveryIllustration(isChromebook)
+            Text(
+                "Searching for devices",
+                style = MaterialTheme.typography.headlineMediumEmphasized,
+                textAlign = TextAlign.Center,
+            )
             Text(
                 "Open Konnect on your ${if (isChromebook) "phone" else "Chromebook"}. Devices on the same " +
                     "Wi-Fi show up here automatically.",
@@ -95,46 +109,96 @@ fun PairSection() {
 
     SectionHeader("On this Wi-Fi")
     if (wifiFound.isEmpty()) {
-        Text(
-            "Nothing yet…",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 4.dp),
-        )
+        EmptyDevices()
+    } else {
+        DeviceList(wifiFound)
     }
-    wifiFound.forEach { DeviceRow(it) }
 
     if (btDevices.isNotEmpty()) {
         SectionHeader("Bluetooth (paired in system settings)")
-        btDevices.forEach { DeviceRow(it) }
+        DeviceList(btDevices)
     }
 
     SectionHeader("Connect by address")
     ManualConnect(addresses, isChromebook)
 }
 
+/** Three overlapping expressive shapes around a loading indicator: the "looking for devices" illustration. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun DeviceRow(d: DiscoveredDevice) {
-    val app = KonnectApp.instance
-    Surface(
-        onClick = { app.connection.connect(d) },
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        ListItem(
-            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-            leadingContent = { DeviceAvatar(d.kind, size = 44.dp) },
-            headlineContent = { Text(d.name) },
-            supportingContent = {
-                Text(
-                    if (d.host != null) "${d.kind.label()} · ${d.host}" else "Bluetooth · ${d.bluetoothAddress}"
+private fun DiscoveryIllustration(isChromebook: Boolean) {
+    val c = MaterialTheme.colorScheme
+    Box(Modifier.size(width = 240.dp, height = 112.dp), contentAlignment = Alignment.Center) {
+        Surface(
+            shape = MaterialShapes.Clover4Leaf.toShape(), color = c.tertiaryContainer,
+            modifier = Modifier.size(84.dp).align(Alignment.CenterStart),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    if (isChromebook) Icons.Rounded.Laptop else Icons.Rounded.PhoneAndroid, null,
+                    Modifier.size(34.dp), tint = c.onTertiaryContainer,
                 )
-            },
-            trailingContent = {
-                Icon(if (d.host != null) Icons.Rounded.Wifi else Icons.Rounded.Bluetooth, null)
-            },
-        )
+            }
+        }
+        Surface(
+            shape = MaterialShapes.Cookie9Sided.toShape(), color = c.secondaryContainer,
+            modifier = Modifier.size(84.dp).align(Alignment.CenterEnd),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    if (isChromebook) Icons.Rounded.PhoneAndroid else Icons.Rounded.Laptop, null,
+                    Modifier.size(34.dp), tint = c.onSecondaryContainer,
+                )
+            }
+        }
+        ContainedLoadingIndicator(Modifier.size(72.dp))
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun EmptyDevices() {
+    val c = MaterialTheme.colorScheme
+    Surface(shape = MaterialTheme.shapes.large, color = c.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Surface(shape = MaterialShapes.Pill.toShape(), color = c.surfaceContainerHighest, modifier = Modifier.size(width = 56.dp, height = 40.dp)) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.Wifi, null, Modifier.size(22.dp), tint = c.onSurfaceVariant)
+                }
+            }
+            Text(
+                "Nothing yet. Keep this screen open while the other device starts Konnect.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = c.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun DeviceList(devices: List<DiscoveredDevice>) {
+    val app = KonnectApp.instance
+    val gap = ListItemDefaults.SegmentedGap
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(gap)) {
+        devices.forEachIndexed { i, d ->
+            SegmentedListItem(
+                onClick = { app.connection.connect(d) },
+                shapes = ListItemDefaults.segmentedShapes(i, devices.size),
+                colors = segmentedColors(),
+                leadingContent = { DeviceAvatar(d.kind, size = 48.dp) },
+                supportingContent = {
+                    Text(if (d.host != null) "${d.kind.label()} · ${d.host}" else "Bluetooth · ${d.bluetoothAddress}")
+                },
+                trailingContent = {
+                    Icon(if (d.host != null) Icons.Rounded.Wifi else Icons.Rounded.Bluetooth, null)
+                },
+            ) { Text(d.name, style = MaterialTheme.typography.titleMediumEmphasized) }
+        }
     }
 }
 
@@ -172,6 +236,7 @@ private fun ManualConnect(addresses: List<String>, isChromebook: Boolean) {
                     modifier = Modifier.weight(1f),
                 )
                 Button(
+                    shapes = ButtonDefaults.shapes(),
                     enabled = host.isNotBlank(),
                     onClick = {
                         val parts = host.split(":")
@@ -191,32 +256,52 @@ fun PairingDialog(state: LinkState.Pairing) {
     LaunchedEffect(state.code) { app.monitor.refresh() }
     AlertDialog(
         onDismissRequest = {},
-        icon = { DeviceAvatar(state.peerKind, size = 56.dp, polygon = MaterialShapes.Sunny) },
-        title = { Text("Pair with ${state.peerName}?") },
+        icon = { DeviceAvatar(state.peerKind, size = 64.dp, polygon = MaterialShapes.Sunny, container = MaterialTheme.colorScheme.primary, content = MaterialTheme.colorScheme.onPrimary) },
+        title = { Text("Pair with ${state.peerName}?", style = MaterialTheme.typography.headlineSmallEmphasized) },
         text = {
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
                 Text(
                     "Make sure ${state.peerName} shows the same code.",
                     textAlign = TextAlign.Center,
                 )
-                Spacer(Modifier.size(16.dp))
-                Box(contentAlignment = Alignment.Center) {
-                    Surface(
-                        shape = MaterialShapes.Cookie9Sided.toShape(),
-                        color = MaterialTheme.colorScheme.tertiaryContainer,
-                        modifier = Modifier.size(180.dp),
-                    ) {}
-                    Text(
-                        state.code.chunked(3).joinToString(" "),
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 34.sp,
-                        style = MaterialTheme.typography.displaySmall,
-                        color = MaterialTheme.colorScheme.onTertiaryContainer,
-                    )
+                Spacer(Modifier.size(20.dp))
+                val chunks = state.code.chunked(3)
+                Row(
+                    Modifier.semantics(mergeDescendants = true) {
+                        contentDescription = "Pairing code " + state.code.toList().joinToString(" ")
+                    },
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    chunks.forEach { chunk ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                            chunk.forEachIndexed { i, ch ->
+                                // Outer digits get the big corners, so each group reads as one block.
+                                val r = 16.dp
+                                val small = 4.dp
+                                Surface(
+                                    shape = RoundedCornerShape(
+                                        topStart = if (i == 0) r else small, bottomStart = if (i == 0) r else small,
+                                        topEnd = if (i == chunk.lastIndex) r else small,
+                                        bottomEnd = if (i == chunk.lastIndex) r else small,
+                                    ),
+                                    color = MaterialTheme.colorScheme.tertiaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                                    modifier = Modifier.size(width = 34.dp, height = 56.dp),
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(
+                                            ch.toString(),
+                                            style = MaterialTheme.typography.headlineMediumEmphasized,
+                                            fontFamily = FontFamily.Monospace,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
-                if (state.localAccepted) {
-                    Spacer(Modifier.size(12.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                AnimatedVisibility(state.localAccepted) {
+                    Row(Modifier.padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                         LoadingIndicator(Modifier.size(32.dp))
                         Spacer(Modifier.size(8.dp))
                         Text("Waiting for ${state.peerName}…")
@@ -225,7 +310,7 @@ fun PairingDialog(state: LinkState.Pairing) {
             }
         },
         confirmButton = {
-            Button(enabled = !state.localAccepted, onClick = { app.connection.respondToPairing(true) }) {
+            Button(shapes = ButtonDefaults.shapes(), enabled = !state.localAccepted, onClick = { app.connection.respondToPairing(true) }) {
                 Text("Codes match")
             }
         },

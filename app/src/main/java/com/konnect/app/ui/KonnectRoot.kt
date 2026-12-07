@@ -3,7 +3,9 @@ package com.konnect.app.ui
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -49,6 +51,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -111,13 +115,17 @@ fun KonnectRoot() {
 
     val motion = MaterialTheme.motionScheme
     val enterFade = motion.defaultEffectsSpec<Float>()
-    val enterScale = motion.defaultSpatialSpec<Float>()
+    val enterSlide = motion.defaultSpatialSpec<IntOffset>()
+    val exitSlide = motion.fastSpatialSpec<IntOffset>()
     val exitFade = motion.fastEffectsSpec<Float>()
     val content: @Composable (Modifier) -> Unit = { modifier ->
         AnimatedContent(
             targetState = tab,
             transitionSpec = {
-                (fadeIn(enterFade) + scaleIn(enterScale, initialScale = 0.96f)) togetherWith fadeOut(exitFade)
+                // Slide in the direction of travel along the navigation order, cross-fading.
+                val dir = if (targetState.ordinal >= initialState.ordinal) 1 else -1
+                (fadeIn(enterFade) + slideInHorizontally(enterSlide) { dir * it / 8 }) togetherWith
+                    (fadeOut(exitFade) + slideOutHorizontally(exitSlide) { -dir * it / 8 })
             },
             modifier = modifier,
             label = "tab",
@@ -190,7 +198,13 @@ fun KonnectRoot() {
 
 @Composable
 private fun TabIcon(tab: Tab, selected: Boolean, badge: Int) {
-    BadgedBox(badge = { if (badge > 0) Badge { Text(if (badge > 99) "99+" else "$badge") } }) {
+    BadgedBox(
+        badge = {
+            if (badge > 0) Badge(Modifier.semantics { contentDescription = "$badge new" }) {
+                Text(if (badge > 99) "99+" else "$badge")
+            }
+        },
+    ) {
         Icon(if (selected) tab.selectedIcon else tab.icon, contentDescription = tab.label)
     }
 }

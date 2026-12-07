@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Laptop
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.TabletAndroid
@@ -31,6 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
@@ -77,7 +79,13 @@ fun DeviceAvatar(
 /** Battery level shown as an expressive wavy ring. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun BatteryRing(percent: Int, charging: Boolean, modifier: Modifier = Modifier, size: Dp = 96.dp) {
+fun BatteryRing(
+    percent: Int,
+    charging: Boolean,
+    modifier: Modifier = Modifier,
+    size: Dp = 96.dp,
+    showLabel: Boolean = true,
+) {
     val progress by animateFloatAsState(
         targetValue = (percent.coerceIn(0, 100)) / 100f,
         animationSpec = MaterialTheme.motionScheme.slowSpatialSpec(),
@@ -88,7 +96,12 @@ fun BatteryRing(percent: Int, charging: Boolean, modifier: Modifier = Modifier, 
         percent in 0..15 -> MaterialTheme.colorScheme.error
         else -> MaterialTheme.colorScheme.primary
     }
-    Box(modifier.size(size), contentAlignment = Alignment.Center) {
+    Box(
+        modifier.size(size).semantics {
+            contentDescription = if (percent >= 0) "Battery $percent percent" + if (charging) ", charging" else "" else "Battery unknown"
+        },
+        contentAlignment = Alignment.Center,
+    ) {
         CircularWavyProgressIndicator(
             progress = { progress },
             modifier = Modifier.size(size),
@@ -96,12 +109,16 @@ fun BatteryRing(percent: Int, charging: Boolean, modifier: Modifier = Modifier, 
             // Calm waves when idle, lively waves while charging.
             amplitude = { if (charging) 1f else 0.35f },
         )
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                if (percent >= 0) "$percent%" else "–",
-                style = MaterialTheme.typography.titleLarge,
-            )
-            if (charging) Text("⚡", style = MaterialTheme.typography.labelSmall)
+        if (showLabel) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    if (percent >= 0) "$percent%" else "–",
+                    style = MaterialTheme.typography.titleLargeEmphasized,
+                )
+                if (charging) Icon(Icons.Rounded.Bolt, null, Modifier.size(14.dp), tint = color)
+            }
+        } else if (charging) {
+            Icon(Icons.Rounded.Bolt, null, Modifier.size(size * 0.38f), tint = color)
         }
     }
 }
@@ -122,7 +139,7 @@ fun ControlTile(
 ) {
     val scheme = MaterialTheme.colorScheme
     val corner by animateDpAsState(
-        if (checked) 32.dp else 18.dp,
+        if (checked) 36.dp else 22.dp,
         MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "corner",
     )
@@ -143,7 +160,7 @@ fun ControlTile(
         color = container,
         contentColor = contentColor,
         modifier = modifier
-            .heightIn(min = 96.dp)
+            .heightIn(min = 104.dp)
             .fillMaxWidth()
             .semantics {
                 role = Role.Switch
@@ -155,7 +172,7 @@ fun ControlTile(
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Icon(icon, contentDescription = null)
-            Text(label, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(label, style = MaterialTheme.typography.titleMediumEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (sublabel != null) {
                 Text(
                     sublabel,
@@ -169,12 +186,13 @@ fun ControlTile(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SectionHeader(text: String, modifier: Modifier = Modifier) {
     Text(
         text,
-        style = MaterialTheme.typography.titleSmall,
+        style = MaterialTheme.typography.titleSmallEmphasized,
         color = MaterialTheme.colorScheme.primary,
-        modifier = modifier.padding(start = 4.dp, top = 8.dp, bottom = 4.dp),
+        modifier = modifier.padding(start = 8.dp, top = 12.dp, bottom = 4.dp),
     )
 }

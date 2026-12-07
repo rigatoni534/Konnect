@@ -57,6 +57,23 @@ import androidx.compose.material.icons.rounded.SettingsEthernet
 import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.graphics.shapes.Morph
+import com.konnect.app.ui.components.MorphShape
+import com.konnect.app.ui.components.icon
 import androidx.compose.material3.ButtonGroup
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.Card
@@ -133,7 +150,7 @@ fun HomeScreen(onOpenSettings: () -> Unit) {
         Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
             Column(
                 Modifier
-                    .widthIn(max = 760.dp)
+                    .widthIn(max = 1120.dp)
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp, vertical = 4.dp),
@@ -150,7 +167,7 @@ fun HomeScreen(onOpenSettings: () -> Unit) {
                                 "Looking for ${paired.joinToString { it.name }}…",
                                 "Keep Konnect installed on both devices, on the same Wi-Fi or with Bluetooth on.",
                             )
-                            OutlinedButton(onClick = { showPairing = true }, modifier = Modifier.fillMaxWidth()) {
+                            OutlinedButton(onClick = { showPairing = true }, shapes = ButtonDefaults.shapes(), modifier = Modifier.fillMaxWidth()) {
                                 Text("Pair or connect manually")
                             }
                         }
@@ -220,16 +237,16 @@ internal fun SearchingCard(title: String, subtitle: String?) {
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
         shape = MaterialTheme.shapes.extraLarge,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec()),
     ) {
         Row(
             Modifier.padding(20.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            androidx.compose.material3.LoadingIndicator(Modifier.size(56.dp))
+            androidx.compose.material3.ContainedLoadingIndicator(Modifier.size(64.dp))
             Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleMedium)
+                Text(title, style = MaterialTheme.typography.titleMediumEmphasized)
                 if (subtitle != null) {
                     Text(subtitle, style = MaterialTheme.typography.bodyMedium)
                 }
@@ -252,33 +269,7 @@ private fun ConnectedContent(link: LinkState.Connected) {
     var targetRemote by rememberSaveable { mutableStateOf(true) }
     val scope = rememberCoroutineScope()
 
-    DeviceHeroCard(link, remote)
-    com.konnect.app.ui.components.TransfersCard(Modifier.fillMaxWidth())
-
-    // Which device the controls below act on (connected button group).
-    SectionHeader("Quick controls")
-    Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
-    ) {
-        ToggleButton(
-            checked = targetRemote,
-            onCheckedChange = { targetRemote = true },
-            shapes = ButtonGroupDefaults.connectedLeadingButtonShapes(),
-            modifier = Modifier.weight(1f),
-        ) {
-            Text(link.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        ToggleButton(
-            checked = !targetRemote,
-            onCheckedChange = { targetRemote = false },
-            shapes = ButtonGroupDefaults.connectedTrailingButtonShapes(),
-            modifier = Modifier.weight(1f),
-        ) {
-            Text("This ${app.prefs.kind.label().lowercase()}", maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-    }
-
+    val wide = LocalConfiguration.current.screenWidthDp >= 840
     val status = if (targetRemote) remote else local
     val targetName = if (targetRemote) link.name else selfName
     val run: (Action, Float?) -> Unit = { action, value ->
@@ -292,62 +283,131 @@ private fun ConnectedContent(link: LinkState.Connected) {
         }
     }
 
-    if (status == null) {
-        SearchingCard("Getting ${link.name}'s status…", null)
-    } else {
-        ControlsGrid(status, targetName, isRemote = targetRemote, linkTransport = link.transport, run = run)
-        // What's playing on the other device (Konnect 3.1); emits nothing when nothing plays.
-        if (targetRemote) com.konnect.app.ui.components.NowPlayingCard(Modifier.fillMaxWidth())
-        MediaCard(status, run)
+    val summary: @Composable ColumnScope.() -> Unit = {
+        DeviceHeroCard(link, remote)
+        com.konnect.app.ui.components.TransfersCard(Modifier.fillMaxWidth())
+        if (wide) ClipboardCard(link.name)
     }
-    ClipboardCard(link.name)
+    val controls: @Composable ColumnScope.() -> Unit = {
+        // Which device the controls below act on (connected button group).
+        SectionHeader("Quick controls")
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+        ) {
+            ToggleButton(
+                checked = targetRemote,
+                onCheckedChange = { targetRemote = true },
+                shapes = ButtonGroupDefaults.connectedLeadingButtonShapes(),
+                modifier = Modifier.weight(1f).semantics { role = Role.RadioButton },
+            ) {
+                Text(link.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            ToggleButton(
+                checked = !targetRemote,
+                onCheckedChange = { targetRemote = false },
+                shapes = ButtonGroupDefaults.connectedTrailingButtonShapes(),
+                modifier = Modifier.weight(1f).semantics { role = Role.RadioButton },
+            ) {
+                Text("This ${app.prefs.kind.label().lowercase()}", maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        if (status == null) {
+            SearchingCard("Getting ${link.name}'s status…", null)
+        } else {
+            ControlsGrid(status, targetName, isRemote = targetRemote, linkTransport = link.transport, run = run)
+            // What's playing on the other device (Konnect 3.1); emits nothing when nothing plays.
+            if (targetRemote) com.konnect.app.ui.components.NowPlayingCard(Modifier.fillMaxWidth())
+            MediaCard(status, run)
+        }
+        if (!wide) ClipboardCard(link.name)
+    }
+
+    if (wide) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+            Column(Modifier.weight(0.9f), verticalArrangement = Arrangement.spacedBy(16.dp), content = summary)
+            Column(Modifier.weight(1.1f), verticalArrangement = Arrangement.spacedBy(16.dp), content = controls)
+        }
+    } else {
+        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            summary()
+            controls()
+        }
+    }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun DeviceHeroCard(link: LinkState.Connected, status: DeviceStatus?) {
+private fun DeviceHeroCard(link: LinkState.Connected, status: DeviceStatus?, modifier: Modifier = Modifier) {
     val app = KonnectApp.instance
+    val scheme = MaterialTheme.colorScheme
+    val charging = status?.charging == true
+    // The avatar morphs from a calm cookie to a sunny burst while the device charges, and turns slowly.
+    val morph = remember { Morph(MaterialShapes.Cookie12Sided, MaterialShapes.Sunny) }
+    val progress by animateFloatAsState(
+        if (charging) 1f else 0f, MaterialTheme.motionScheme.slowSpatialSpec(), label = "avatarMorph",
+    )
+    val turn = rememberInfiniteTransition(label = "avatarTurn")
+        .animateFloat(0f, 360f, infiniteRepeatable(tween(40_000, easing = LinearEasing)), label = "turn")
     Card(
         shape = MaterialTheme.shapes.extraLarge,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = scheme.primaryContainer, contentColor = scheme.onPrimaryContainer),
+        modifier = modifier.fillMaxWidth().animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec()),
     ) {
-        Row(
-            Modifier.padding(20.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            DeviceAvatar(
-                link.kind,
-                size = 72.dp,
-                polygon = MaterialShapes.Cookie12Sided,
-                container = MaterialTheme.colorScheme.primary,
-                content = MaterialTheme.colorScheme.onPrimary,
-            )
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(link.name, style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(
-                    "${link.kind.label()} · via ${if (link.transport == TransportKind.WIFI) "Wi-Fi" else "Bluetooth"}",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                if (status != null) {
-                    Text(
-                        listOfNotNull(
-                            status.network.takeIf {
-                                it.isNotBlank() && !(it == "Wi-Fi" && link.transport == TransportKind.WIFI)
-                            },
-                            status.batteryTempC?.let { "${it.roundToInt()}°C" },
-                        ).joinToString(" · "),
-                        style = MaterialTheme.typography.bodySmall,
+        Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Box(Modifier.size(80.dp), contentAlignment = Alignment.Center) {
+                    Surface(
+                        modifier = Modifier.size(80.dp).graphicsLayer { rotationZ = turn.value },
+                        shape = MorphShape(morph, progress),
+                        color = scheme.primary,
+                    ) {}
+                    Icon(
+                        link.kind.icon(), contentDescription = link.kind.label(),
+                        modifier = Modifier.size(36.dp), tint = scheme.onPrimary,
                     )
                 }
-                TextButton(onClick = { app.connection.disconnect() }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
-                    Icon(Icons.Rounded.LinkOff, null, Modifier.size(18.dp))
-                    Spacer(Modifier.size(6.dp))
-                    Text("Disconnect")
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(link.name, style = MaterialTheme.typography.headlineSmallEmphasized, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        "${link.kind.label()} · via ${if (link.transport == TransportKind.WIFI) "Wi-Fi" else "Bluetooth"}",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    val extra = status?.let {
+                        listOfNotNull(
+                            it.network.takeIf { n ->
+                                n.isNotBlank() && !(n == "Wi-Fi" && link.transport == TransportKind.WIFI)
+                            },
+                            it.batteryTempC?.let { t -> "${t.roundToInt()}°C" },
+                        ).joinToString(" · ")
+                    }
+                    if (!extra.isNullOrEmpty()) Text(extra, style = MaterialTheme.typography.bodySmall)
                 }
             }
-            if (status != null && status.batteryPercent >= 0) {
-                BatteryRing(status.batteryPercent, status.charging, size = 92.dp)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                if (status != null && status.batteryPercent >= 0) {
+                    BatteryRing(status.batteryPercent, status.charging, size = 72.dp, showLabel = false)
+                    Column(Modifier.weight(1f)) {
+                        Text("${status.batteryPercent}%", style = MaterialTheme.typography.displaySmallEmphasized)
+                        Text(
+                            if (status.charging) "Charging" else "Battery",
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
+                } else {
+                    Spacer(Modifier.weight(1f))
+                }
+                FilledTonalButton(
+                    onClick = { app.connection.disconnect() },
+                    shapes = ButtonDefaults.shapes(),
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = scheme.surfaceContainerLowest, contentColor = scheme.onSurface,
+                    ),
+                ) {
+                    Icon(Icons.Rounded.LinkOff, null, Modifier.size(18.dp))
+                    Spacer(Modifier.size(8.dp))
+                    Text("Disconnect")
+                }
             }
         }
     }
@@ -544,6 +604,7 @@ private fun ControlsGrid(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun BrightnessRow(current: Float, onSet: (Float) -> Unit) {
     var value by remember(current) { mutableFloatStateOf(current) }
@@ -575,7 +636,7 @@ private fun MediaCard(status: DeviceStatus, run: (Action, Float?) -> Unit) {
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Media", style = MaterialTheme.typography.titleMedium)
+            Text("Media", style = MaterialTheme.typography.titleMediumEmphasized)
             // Expressive icon buttons: their shape morphs when pressed; play/pause is the wide one.
             Row(
                 Modifier.fillMaxWidth(),
@@ -614,6 +675,7 @@ private fun MediaCard(status: DeviceStatus, run: (Action, Float?) -> Unit) {
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ClipboardCard(peerName: String) {
     val app = KonnectApp.instance
@@ -628,7 +690,7 @@ private fun ClipboardCard(peerName: String) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.ContentPaste, null)
                 Spacer(Modifier.size(8.dp))
-                Text("Shared clipboard", style = MaterialTheme.typography.titleMedium)
+                Text("Shared clipboard", style = MaterialTheme.typography.titleMediumEmphasized)
             }
             AnimatedVisibility(clip != null) {
                 clip?.let { c ->
@@ -657,6 +719,7 @@ private fun ClipboardCard(peerName: String) {
                 )
             }
             FilledTonalButton(
+                shapes = ButtonDefaults.shapes(),
                 onClick = {
                     val text = context.getSystemService(ClipboardManager::class.java).primaryClip
                         ?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()
