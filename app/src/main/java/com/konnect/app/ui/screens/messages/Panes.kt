@@ -561,11 +561,16 @@ private fun InputBar(container: Color, onSend: (String) -> Unit) {
                 modifier = Modifier.size(56.dp),
                 shapes = IconButtonDefaults.shapes(shape = shape, pressedShape = CircleShape),
                 colors = IconButtonDefaults.filledIconButtonColors(
+                    containerColor = c.primary,
+                    contentColor = c.onPrimary,
                     disabledContainerColor = c.surfaceContainerHighest,
                     disabledContentColor = c.onSurfaceVariant.copy(alpha = 0.6f),
                 ),
             ) {
-                Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "Send")
+                Icon(
+                    Icons.AutoMirrored.Rounded.Send, contentDescription = "Send",
+                    tint = if (canSend) c.onPrimary else c.onSurfaceVariant.copy(alpha = 0.6f),
+                )
             }
         }
     }

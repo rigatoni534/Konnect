@@ -429,11 +429,16 @@ private fun ReplyField(n: MirroredNotification, draft: String, onSend: (String) 
             modifier = Modifier.size(52.dp).semantics { contentDescription = "Send reply" },
             shapes = IconButtonDefaults.shapes(shape = MorphShape(morph, progress), pressedShape = CircleShape),
             colors = IconButtonDefaults.filledIconButtonColors(
+                containerColor = c.primary,
+                contentColor = c.onPrimary,
                 disabledContainerColor = c.surfaceContainerHighest,
                 disabledContentColor = c.onSurfaceVariant.copy(alpha = 0.6f),
             ),
         ) {
-            Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = null)
+            Icon(
+                Icons.AutoMirrored.Rounded.Send, contentDescription = null,
+                tint = if (ready) c.onPrimary else c.onSurfaceVariant.copy(alpha = 0.6f),
+            )
         }
     }
 }
