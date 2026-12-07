@@ -41,6 +41,7 @@ import androidx.compose.material.icons.rounded.DoNotDisturbOn
 import androidx.compose.material.icons.rounded.FlashlightOff
 import androidx.compose.material.icons.rounded.FlashlightOn
 import androidx.compose.material.icons.rounded.LinkOff
+import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.SkipNext
@@ -169,6 +170,7 @@ private fun QuickActionsMenu(link: LinkState.Connected) {
     val app = KonnectApp.instance
     val context = LocalContext.current
     var expanded by rememberSaveable { mutableStateOf(false) }
+    val sendFiles = com.konnect.app.ui.components.rememberSendFilesLauncher()
     BackHandler(expanded) { expanded = false }
     FloatingActionButtonMenu(
         expanded = expanded,
@@ -187,6 +189,13 @@ private fun QuickActionsMenu(link: LinkState.Connected) {
             icon = { Icon(Icons.Rounded.ContentPaste, null) },
             text = { Text("Send clipboard") },
         )
+        if (link.revision >= 3) {
+            FloatingActionButtonMenuItem(
+                onClick = { expanded = false; sendFiles() },
+                icon = { Icon(Icons.Rounded.UploadFile, null) },
+                text = { Text("Send files") },
+            )
+        }
         FloatingActionButtonMenuItem(
             onClick = { expanded = false; app.connection.sendCommand(Action.FIND_DEVICE) },
             icon = { Icon(Icons.Rounded.NotificationsActive, null) },
@@ -244,6 +253,7 @@ private fun ConnectedContent(link: LinkState.Connected) {
     val scope = rememberCoroutineScope()
 
     DeviceHeroCard(link, remote)
+    com.konnect.app.ui.components.TransfersCard(Modifier.fillMaxWidth())
 
     // Which device the controls below act on (connected button group).
     SectionHeader("Quick controls")
