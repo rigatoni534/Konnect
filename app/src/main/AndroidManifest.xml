@@ -210,5 +210,10 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+
+        <!-- Konnect 3.1: messages & calls -->
+        <receiver
+            android:name=".telephony.CallActionReceiver"
+            android:exported="false" />
     </application>
 </manifest>
