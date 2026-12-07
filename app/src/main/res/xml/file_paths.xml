@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Files received on Android 9 and older (public Downloads/Pictures, or the app's own folder) -->
+    <external-path name="public" path="." />
+    <external-files-path name="app" path="." />
+</paths>
