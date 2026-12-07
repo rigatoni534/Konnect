@@ -72,6 +72,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.konnect.app.core.DeviceKind
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -152,7 +154,8 @@ private fun RemoteHome(open: (RemoteView) -> Unit) {
             SectionHeader("ADB on this device")
             SelfAdbCard()
 
-            if (peer != null) {
+            // A Chromebook's ADB isn't reachable over the network, so only offer this towards phones.
+            if (peer != null && (state as? LinkState.Connected)?.kind != DeviceKind.CHROMEBOOK) {
                 SectionHeader("Direct wireless ADB to $peer")
                 DirectAdbCard(peer)
             }
@@ -249,7 +252,8 @@ private fun SelfAdbCard() {
             if (showManual) {
                 Text(
                     "Wireless debugging → Pair device with pairing code shows \"IP address & Port\" and a code. " +
-                        "Enter the port number (after the colon) and the code.",
+                        "Enter the port number (after the colon) and the code. Switching apps closes that dialog, so " +
+                        "use split screen, or tap Pair and type the code in the pop-up notification instead.",
                     style = MaterialTheme.typography.bodySmall,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -283,6 +287,8 @@ private fun DirectAdbCard(peer: String) {
     var pairPort by rememberSaveable { mutableStateOf("") }
     var code by rememberSaveable { mutableStateOf("") }
     var connectPort by rememberSaveable { mutableStateOf("") }
+    var finding by remember { mutableStateOf(false) }
+    var findResult by remember { mutableStateOf<String?>(null) }
 
     Card(
         shape = MaterialTheme.shapes.extraLarge,
@@ -302,6 +308,38 @@ private fun DirectAdbCard(peer: String) {
                 AdbState.Connecting -> Text("Connecting…")
                 else -> Unit
             }
+            Text(
+                "On $peer: Developer options → Wireless debugging → Pair device with pairing code. Keep that dialog " +
+                    "open, then tap Find ports here (or type the numbers it shows).",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                FilledTonalButton(
+                    enabled = !finding,
+                    onClick = {
+                        finding = true
+                        findResult = null
+                        scope.launch {
+                            val found = app.adb.findPeerPorts(host.ifBlank { null })
+                            found.host?.let { if (host.isBlank()) host = it }
+                            found.pairPort?.let { pairPort = it.toString() }
+                            found.connectPort?.let { connectPort = it.toString() }
+                            findResult = when {
+                                found.pairPort != null && found.connectPort != null -> "Found both ports. Type the code and tap Pair & connect."
+                                found.connectPort != null -> "Found Wireless debugging, but not the pairing dialog. Already paired? Tap Connect."
+                                found.pairPort != null -> "Found the pairing dialog. Type the code and tap Pair & connect."
+                                else -> "Nothing found. Check Wireless debugging is on and both are on the same Wi-Fi, or type the ports."
+                            }
+                            finding = false
+                        }
+                    },
+                ) {
+                    if (finding) LoadingIndicator(Modifier.size(20.dp)) else Icon(Icons.Rounded.Search, null, Modifier.size(18.dp))
+                    Spacer(Modifier.size(8.dp))
+                    Text(if (finding) "Searching…" else "Find ports")
+                }
+            }
+            findResult?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary) }
             OutlinedTextField(host, { host = it.trim() }, label = { Text("$peer's IP address") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(pairPort, { pairPort = it.filter(Char::isDigit) }, label = { Text("Pairing port") }, singleLine = true, modifier = Modifier.weight(1f))

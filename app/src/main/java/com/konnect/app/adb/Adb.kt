@@ -22,9 +22,7 @@ import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.math.BigInteger
-import java.net.Inet4Address
 import java.net.InetAddress
-import java.net.NetworkInterface
 import java.security.KeyPairGenerator
 import java.security.KeyStore
 import java.security.PrivateKey
@@ -113,7 +111,20 @@ class AdbClient(private val context: Context, private val host: String, val labe
     suspend fun pair(port: Int, code: String, pairHost: String = host): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             check(mgr().pair(pairHost, port, code.trim())) { "Pairing was rejected. Check the code and try again." }
-        }
+        }.recoverCatching { throw IllegalStateException(friendlyPair(it), it) }
+            .onFailure { Log.w(TAG, "ADB pairing failed", it) }
+    }
+
+    private fun friendlyPair(t: Throwable): String = when {
+        t is IllegalStateException && t.message?.startsWith("Pairing was rejected") == true -> t.message!!
+        t is java.net.ConnectException || t.message?.contains("ECONNREFUSED") == true ->
+            "The pairing dialog closed. Open \"Pair device with pairing code\" again and keep it on screen."
+        t is java.net.SocketTimeoutException -> "Timed out reaching the pairing dialog. Are both devices on the same Wi-Fi?"
+        t is javax.net.ssl.SSLException || t.cause is javax.net.ssl.SSLException ->
+            "Wrong code, or the pairing dialog changed. Try again with the code on screen now."
+        t is java.io.EOFException || t.message?.contains("EOF") == true ->
+            "Wrong code. Check it and try again."
+        else -> t.message ?: t.javaClass.simpleName
     }
 
     /** Connects to adbd; if [port] is null the Wireless-debugging port is discovered via mDNS. */
@@ -150,29 +161,34 @@ class AdbClient(private val context: Context, private val host: String, val labe
         manager = null
     }
 
+    private val isSelf get() = host == "127.0.0.1" || host == "localhost"
+
     /** Finds the pairing port while the "Pair device with pairing code" dialog is open. */
-    suspend fun discoverPairingPort(): Int? = discover(AdbMdns.SERVICE_TYPE_TLS_PAIRING, 60_000)
+    suspend fun discoverPairingPort(timeoutMs: Long = 60_000): Int? = discover(AdbMdns.SERVICE_TYPE_TLS_PAIRING, timeoutMs)
 
     /** Finds the TLS connect port advertised by adbd for [host]. */
-    private suspend fun discoverConnectPort(): Int? = discover(AdbMdns.SERVICE_TYPE_TLS_CONNECT, 6_000)
+    suspend fun discoverConnectPort(timeoutMs: Long = 8_000): Int? = discover(AdbMdns.SERVICE_TYPE_TLS_CONNECT, timeoutMs)
 
-    private suspend fun discover(type: String, timeout: Long): Int? {
-        val wantSelf = host == "127.0.0.1" || host == "localhost"
-        val mine = if (wantSelf) localAddresses() else emptySet()
-        return withTimeoutOrNull(timeout) {
-            suspendCancellableCoroutine { cont ->
-                var mdns: AdbMdns? = null
-                mdns = AdbMdns(context, type) { addr: InetAddress?, port: Int ->
-                    val matches = addr != null && port > 0 &&
-                        (if (wantSelf) addr.hostAddress in mine || addr.isLoopbackAddress else addr.hostAddress == host)
-                    if (matches && cont.isActive) {
-                        mdns?.stop()
-                        cont.resume(port)
-                    }
+    private suspend fun discover(type: String, timeout: Long): Int? =
+        if (isSelf) discoverSelf(type, timeout)
+        else AdbDiscovery.find(context, type, host, timeout)?.port
+
+    /**
+     * AdbMdns only reports services whose address is one of this device's own addresses (IPv4 or
+     * IPv6), which is exactly what we want for ourselves, so no extra filtering here.
+     */
+    private suspend fun discoverSelf(type: String, timeout: Long): Int? {
+        var mdns: AdbMdns? = null
+        try {
+            return withTimeoutOrNull(timeout) {
+                suspendCancellableCoroutine { cont ->
+                    mdns = AdbMdns(context, type) { _: InetAddress?, port: Int ->
+                        if (port > 0 && cont.isActive) cont.resume(port)
+                    }.also { it.start() }
                 }
-                mdns.start()
-                cont.invokeOnCancellation { mdns.stop() }
             }
+        } finally {
+            runCatching { mdns?.stop() }
         }
     }
 
@@ -230,13 +246,7 @@ class AdbClient(private val context: Context, private val host: String, val labe
     }
 
     companion object {
-        fun localAddresses(): Set<String> = runCatching {
-            NetworkInterface.getNetworkInterfaces().toList()
-                .flatMap { it.inetAddresses.toList() }
-                .filterIsInstance<Inet4Address>()
-                .mapNotNull { it.hostAddress }
-                .toSet()
-        }.getOrDefault(emptySet())
+        fun localAddresses(): Set<String> = AdbDiscovery.localAddresses()
 
         /** Quotes [s] for a POSIX shell. */
         fun quote(s: String) = "'" + s.replace("'", "'\\''") + "'"

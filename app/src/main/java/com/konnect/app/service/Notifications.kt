@@ -24,6 +24,8 @@ object Notifications {
     const val CHANNEL_SERVICE = "service"
     const val CHANNEL_MIRROR = "mirrored"
     const val CHANNEL_ALERTS = "alerts"
+    /** Heads-up channel for typing the Wireless-debugging code while the pairing dialog stays visible. */
+    const val CHANNEL_PAIR_CODE = "adb_pair_code"
 
     const val ID_SERVICE = 1
     const val ID_FIND = 2
@@ -41,6 +43,13 @@ object Notifications {
                 },
                 NotificationChannel(CHANNEL_MIRROR, "Notifications from your other device", NotificationManager.IMPORTANCE_HIGH),
                 NotificationChannel(CHANNEL_ALERTS, "Pairing, find my device and prompts", NotificationManager.IMPORTANCE_HIGH),
+                NotificationChannel(CHANNEL_PAIR_CODE, "ADB pairing code", NotificationManager.IMPORTANCE_HIGH).apply {
+                    description = "Pops up over Wireless debugging so you can type the code while you can still see it"
+                    setSound(null, null)
+                    enableVibration(true)
+                    vibrationPattern = longArrayOf(0, 40)
+                    setShowBadge(false)
+                },
             )
         )
     }

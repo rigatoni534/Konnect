@@ -12,3 +12,8 @@
 -dontwarn javax.naming.**
 # Glance widget callbacks are instantiated by class name.
 -keep class * extends androidx.glance.appwidget.action.ActionCallback { <init>(); }
+# Conscrypt is loaded by name by libadb for Wireless-debugging pairing (TLS keying material).
+-keep class org.conscrypt.** { *; }
+-dontwarn org.conscrypt.**
+-dontwarn com.android.org.conscrypt.**
+-dontwarn org.apache.harmony.xnet.provider.jsse.**

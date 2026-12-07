@@ -17,6 +17,7 @@ object Alerts {
     const val ID_WATCH_BATTERY = 22
     const val ID_WATCH_LEFT = 23
     const val ID_UPDATE = 24
+    const val ID_ADB_CODE = 26
     const val KEY_PAIR_CODE = "pair_code"
 
     private fun base(context: Context) = NotificationCompat.Builder(context, Notifications.CHANNEL_ALERTS)
@@ -48,13 +49,18 @@ object Alerts {
                 )
             )
             .setOngoing(true)
+            .setSilent(true)
             .setContentIntent(dev)
             .addAction(0, "Open Developer options", dev)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
             .build()
         Notifications.notify(context, ID_ADB_PAIR, n)
     }
 
+    /**
+     * Heads-up prompt for the code. It uses its own channel and ID so it pops over the Wireless
+     * debugging dialog (an update to an already-visible notification would arrive silently), and the
+     * inline reply opens right there, leaving the code on screen while you type it.
+     */
     fun adbPairingEnterCode(context: Context) {
         val reply = PendingIntent.getBroadcast(
             context, 31,
@@ -62,24 +68,46 @@ object Alerts {
             PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val input = RemoteInput.Builder(KEY_PAIR_CODE).setLabel("6-digit pairing code").build()
-        val action = NotificationCompat.Action.Builder(0, "Enter pairing code", reply)
+        val action = NotificationCompat.Action.Builder(0, "Enter code", reply)
             .addRemoteInput(input)
             .setAllowGeneratedReplies(false)
+            .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY)
+            .setShowsUserInterface(false)
             .build()
-        val n = base(context)
-            .setContentTitle("Pairing dialog found")
-            .setContentText("Tap \"Enter pairing code\" and type the code shown on screen")
+        Notifications.cancel(context, ID_ADB_PAIR)
+        val n = NotificationCompat.Builder(context, Notifications.CHANNEL_PAIR_CODE)
+            .setSmallIcon(R.drawable.ic_stat_konnect)
+            .setColor(0xFF4F3FCC.toInt())
+            .setContentTitle("Type the Wireless debugging code")
+            .setContentText("Tap Enter code — the pairing dialog stays visible below")
             .addAction(action)
-            .setOngoing(true)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setOnlyAlertOnce(false)
+            .setTimeoutAfter(5 * 60_000L)
+            .build()
+        Notifications.notify(context, ID_ADB_CODE, n)
+    }
+
+    fun adbPairingInProgress(context: Context) {
+        Notifications.cancel(context, ID_ADB_CODE)
+        val n = base(context)
+            .setContentTitle("Pairing with Wireless debugging…")
+            .setProgress(0, 0, true)
+            .setSilent(true)
+            .setOngoing(true)
             .build()
         Notifications.notify(context, ID_ADB_PAIR, n)
     }
 
-    fun adbPairingResult(context: Context, ok: Boolean) {
+    fun adbPairingResult(context: Context, ok: Boolean, error: String? = null) {
+        Notifications.cancel(context, ID_ADB_CODE)
+        val text = if (ok) "Konnect can now use ADB on this device." else (error ?: "Check the code and try again from Konnect → Remote.")
         val n = base(context)
             .setContentTitle(if (ok) "ADB paired" else "Pairing failed")
-            .setContentText(if (ok) "Konnect can now use ADB on this device." else "Check the code and try again from Konnect → Remote.")
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setContentIntent(openApp(context, "remote"))
             .setAutoCancel(true)
             .setTimeoutAfter(if (ok) 8_000 else 30_000)

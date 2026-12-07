@@ -15,8 +15,8 @@ android {
         // Chromebooks run Android 11 (ARC R) or Android 13 (ARCVM T); phones up to Android 15+.
         minSdk = 30
         targetSdk = 36
-        versionCode = 2
-        versionName = "2.0.0"
+        versionCode = 3
+        versionName = "2.0.1"
     }
 
     // One fixed key for every build so installed copies can update in place (the auto-updater
@@ -78,7 +78,7 @@ android {
     }
     testOptions {
         unitTests.isIncludeAndroidResources = true
-        unitTests.all { it.systemProperty("roborazzi.test.record", "true") }
+        unitTests.all { it.systemProperty("roborazzi.test.record", "true"); it.systemProperty("robolectric.conscryptMode", "OFF") }
     }
     lint {
         // The "direct" flavor intentionally targets an old SDK.
@@ -109,6 +109,8 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.libadb)
     implementation(libs.bouncycastle.pkix)
+    // TLS 1.3 + exportKeyingMaterial for Wireless-debugging pairing (the platform copy is hidden API).
+    implementation(libs.conscrypt.android)
     implementation(libs.camera.core)
     implementation(libs.camera.camera2)
     implementation(libs.camera.lifecycle)

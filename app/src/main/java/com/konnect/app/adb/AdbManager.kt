@@ -14,6 +14,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import io.github.muntashirakon.adb.android.AdbMdns
 import kotlinx.coroutines.runBlocking
 
 /**
@@ -71,7 +74,8 @@ class AdbManager(private val context: Context, private val prefs: Prefs) {
     /** Called from the notification's inline reply. */
     fun submitPairingCode(code: String) {
         val port = pendingPairPort ?: return
-        scope.launch { pairSelf(port, code) }
+        Alerts.adbPairingInProgress(context)
+        scope.launch { pairSelf(port, code.filter(Char::isDigit)) }
     }
 
     suspend fun pairSelf(port: Int, code: String): Result<Unit> {
@@ -79,13 +83,17 @@ class AdbManager(private val context: Context, private val prefs: Prefs) {
         val r = self.pair(port, code).onSuccess {
             prefs.adbPaired = true
             pendingPairPort = null
-            self.connect()
+            // adbd can take a moment to advertise its connect port after pairing.
+            repeat(3) { attempt ->
+                if (self.connect().isSuccess) return@onSuccess
+                kotlinx.coroutines.delay(1_500L * (attempt + 1))
+            }
         }
         _pairingStatus.value = r.fold(
             { if (self.isConnected) "Paired and connected ✓" else "Paired ✓ Connecting…" },
             { "Pairing failed: ${it.message}" },
         )
-        Alerts.adbPairingResult(context, r.isSuccess)
+        Alerts.adbPairingResult(context, r.isSuccess, r.exceptionOrNull()?.message)
         return r
     }
 
@@ -103,6 +111,20 @@ class AdbManager(private val context: Context, private val prefs: Prefs) {
         if (pairPort != null && !code.isNullOrBlank()) client.pair(pairPort, code).onFailure { return Result.failure(it) }
         return client.connect(connectPort).map { client }
     }
+
+    /**
+     * Looks for [hostHint]'s Wireless debugging on the network (any other device if blank).
+     * The pairing port only exists while "Pair device with pairing code" is open there.
+     */
+    suspend fun findPeerPorts(hostHint: String?, timeoutMs: Long = 15_000): PeerPorts = coroutineScope {
+        val pair = async { AdbDiscovery.find(context, AdbMdns.SERVICE_TYPE_TLS_PAIRING, hostHint, timeoutMs) }
+        val conn = async { AdbDiscovery.find(context, AdbMdns.SERVICE_TYPE_TLS_CONNECT, hostHint, timeoutMs) }
+        val p = pair.await()
+        val c = conn.await()
+        PeerPorts(host = p?.host ?: c?.host, pairPort = p?.port, connectPort = c?.port)
+    }
+
+    data class PeerPorts(val host: String?, val pairPort: Int?, val connectPort: Int?)
 
     fun disconnectOther() {
         val c = _other.value ?: return
