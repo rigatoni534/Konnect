@@ -143,6 +143,11 @@ internal fun NowPlayingCard(
                             dragging?.let { onSeek((it * duration).toLong()); pos = (it * duration).toLong() }
                             dragging = null
                         },
+                        // The default inactive track matches secondaryContainer, so it would vanish.
+                        colors = androidx.compose.material3.SliderDefaults.colors(
+                            inactiveTrackColor = androidx.compose.material3.LocalContentColor.current.copy(alpha = 0.2f),
+                            inactiveTickColor = androidx.compose.material3.LocalContentColor.current.copy(alpha = 0.5f),
+                        ),
                     )
                 } else {
                     LinearWavyProgressIndicator(

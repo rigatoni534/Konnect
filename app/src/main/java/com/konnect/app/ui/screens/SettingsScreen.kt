@@ -127,7 +127,10 @@ fun SettingsScreen() {
                     { s -> SegmentedToggle(s, "Notification sharing", "Mirror notifications in both directions", settings.notifications) { v -> update { it.copy(notifications = v) } } },
                     { s -> SegmentedToggle(s, "Allow quick controls", "Let the other device use quick controls on this one", settings.allowRemoteControl) { v -> update { it.copy(allowRemoteControl = v) } } },
                     { s -> SegmentedToggle(s, "Receive files", "Save files the other device sends to Downloads/Konnect", settings.receiveFiles) { v -> update { it.copy(receiveFiles = v) } } },
-                    { s -> SegmentedToggle(s, "Now playing", "Share what's playing, and show what's playing on the other device", settings.nowPlaying) { v -> update { it.copy(nowPlaying = v) } } },
+                    { s -> SegmentedToggle(s, "Now playing", "Share what's playing, and show what's playing on the other device", settings.nowPlaying) { v ->
+                        update { it.copy(nowPlaying = v) }
+                        if (v && app.connection.peerSupports(3)) app.nowPlayingHost.onConnected()
+                    } },
                     if (Permissions.hasTelephony(context)) {
                         { s -> SegmentedToggle(s, "Call alerts", "Show incoming calls on the other device", settings.shareCalls) { v -> update { it.copy(shareCalls = v) } } }
                     } else null,

@@ -296,6 +296,8 @@ private fun ConnectedContent(link: LinkState.Connected) {
         SearchingCard("Getting ${link.name}'s status…", null)
     } else {
         ControlsGrid(status, targetName, isRemote = targetRemote, linkTransport = link.transport, run = run)
+        // What's playing on the other device (Konnect 3.1); emits nothing when nothing plays.
+        if (targetRemote) com.konnect.app.ui.components.NowPlayingCard(Modifier.fillMaxWidth())
         MediaCard(status, run)
     }
     ClipboardCard(link.name)
